@@ -1,0 +1,57 @@
+import { z } from "zod";
+
+// Subscription types
+export interface Subscription {
+  id: string;
+  name: string;
+  amount: number;
+  currency: string;
+  billingCycle: string;
+  category: string;
+  nextPaymentDate: string;
+  color: string;
+  icon: string;
+  status: string;
+  notes: string | null;
+  source: string;
+}
+
+export const insertSubscriptionSchema = z.object({
+  name: z.string().min(1),
+  amount: z.number(),
+  currency: z.string().default("USD"),
+  billingCycle: z.string(),
+  category: z.string(),
+  nextPaymentDate: z.string(),
+  color: z.string().default("#01696F"),
+  icon: z.string().default("credit-card"),
+  status: z.string().default("active"),
+  notes: z.string().nullable().default(null),
+  source: z.string().default("manual"),
+});
+
+export type InsertSubscription = z.infer<typeof insertSubscriptionSchema>;
+
+// Parsed Email types
+export interface ParsedEmail {
+  id: string;
+  subject: string;
+  sender: string;
+  date: string;
+  detectedService: string | null;
+  detectedAmount: number | null;
+  detectedCycle: string | null;
+  imported: number;
+}
+
+export const insertParsedEmailSchema = z.object({
+  subject: z.string(),
+  sender: z.string(),
+  date: z.string(),
+  detectedService: z.string().nullable().default(null),
+  detectedAmount: z.number().nullable().default(null),
+  detectedCycle: z.string().nullable().default(null),
+  imported: z.number().default(0),
+});
+
+export type InsertParsedEmail = z.infer<typeof insertParsedEmailSchema>;

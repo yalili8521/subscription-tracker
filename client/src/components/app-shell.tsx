@@ -1,0 +1,81 @@
+import { Link, useLocation } from "wouter";
+import { useTheme } from "@/components/theme-provider";
+import { Button } from "@/components/ui/button";
+import { PerplexityAttribution } from "@/components/PerplexityAttribution";
+import {
+  LayoutDashboard,
+  CalendarDays,
+  Mail,
+  Sun,
+  Moon,
+  Repeat,
+} from "lucide-react";
+
+const navItems = [
+  { href: "/", label: "Dashboard", icon: LayoutDashboard },
+  { href: "/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/emails", label: "Email Parser", icon: Mail },
+];
+
+export function AppShell({ children }: { children: React.ReactNode }) {
+  const [location] = useLocation();
+  const { theme, toggleTheme } = useTheme();
+
+  return (
+    <div className="flex h-screen bg-background">
+      {/* Sidebar */}
+      <aside className="w-60 border-r border-border bg-sidebar flex flex-col">
+        <div className="p-4 flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
+            <Repeat className="w-4 h-4 text-primary-foreground" />
+          </div>
+          <span className="font-semibold text-sm tracking-tight text-sidebar-foreground">
+            SubTracker
+          </span>
+        </div>
+
+        <nav className="flex-1 px-3 py-2 space-y-0.5">
+          {navItems.map((item) => {
+            const isActive = location === item.href;
+            return (
+              <Link key={item.href} href={item.href}>
+                <div
+                  data-testid={`nav-${item.label.toLowerCase().replace(/\s/g, "-")}`}
+                  className={`flex items-center gap-2.5 px-3 py-2 rounded-md text-sm cursor-pointer transition-colors ${
+                    isActive
+                      ? "bg-sidebar-accent text-sidebar-foreground font-medium"
+                      : "text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent/50"
+                  }`}
+                >
+                  <item.icon className="w-4 h-4 shrink-0" />
+                  {item.label}
+                </div>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="p-3 border-t border-sidebar-border">
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={toggleTheme}
+            data-testid="theme-toggle"
+            className="w-8 h-8"
+          >
+            {theme === "dark" ? (
+              <Sun className="w-4 h-4" />
+            ) : (
+              <Moon className="w-4 h-4" />
+            )}
+          </Button>
+        </div>
+
+        <PerplexityAttribution />
+      </aside>
+
+      {/* Main content */}
+      <main className="flex-1 overflow-auto">{children}</main>
+    </div>
+  );
+}

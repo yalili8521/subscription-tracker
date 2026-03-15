@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.vercel/
+subtracker.db
+subtracker.db-wal
+subtracker.db-shm
+*.env
+.env.local
