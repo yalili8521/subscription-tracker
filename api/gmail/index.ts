@@ -104,16 +104,13 @@ interface EmailAnalysis {
 
 const DEFAULT_ANALYSIS: EmailAnalysis = { isSubscription: false, serviceName: null, amount: null, currency: null, billingCycle: null };
 
-async function analyzeEmailWithClaude(subject: string, sender: string, bodyText: string, senderFrequency: number = 1): Promise<EmailAnalysis> {
-  const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) return DEFAULT_ANALYSIS;
-
+function buildPrompt(subject: string, sender: string, bodyText: string, senderFrequency: number): string {
   const truncatedBody = bodyText.substring(0, 8000);
   const frequencyHint = senderFrequency > 1
     ? `\n\nNote: This sender has sent ${senderFrequency} billing-related emails in the last 90 days, which strongly suggests a recurring subscription.`
     : "";
 
-  const prompt = `You are analyzing an email to determine if it represents a charge or receipt for a subscription or recurring service. Read carefully.
+  return `You are analyzing an email to determine if it represents a charge or receipt for a subscription or recurring service. Read carefully.
 
 <email>
 From: ${sender}
@@ -127,48 +124,90 @@ Respond with ONLY a JSON object, nothing else:
 {"isSubscription": boolean, "serviceName": string|null, "amount": number|null, "currency": string|null, "billingCycle": string|null}
 
 Guidelines:
-1. isSubscription = true if this email is a payment receipt, invoice, charge confirmation, billing statement, or renewal notice for a recurring/subscription service. This includes: streaming (Netflix, Spotify, YouTube Premium), cloud storage (iCloud, Google One, Dropbox), software subscriptions (Adobe, Microsoft 365, ChatGPT Plus), memberships, API usage charges (Anthropic, OpenAI), domain renewals, hosting, SaaS tools, etc. When in doubt and the email contains a charge amount, lean towards true.
+1. isSubscription = true if this email is a payment receipt, invoice, charge confirmation, billing statement, or renewal notice for a recurring/subscription service. This includes: streaming (Netflix, Spotify, YouTube Premium), cloud storage (iCloud, Google One, Dropbox), software subscriptions (Adobe, Microsoft 365, ChatGPT Plus), memberships, API usage charges (Anthropic, OpenAI), domain renewals, hosting, SaaS tools, insurance payments, car payments, utility bills, etc. When in doubt and the email contains a charge amount, lean towards true.
 2. isSubscription = false for: marketing/promotional emails, sale offers, free trial notifications with no charge, shipping confirmations, one-time purchases, account notifications, password resets, newsletters.
-3. serviceName: The consumer-facing product name. Examples: "Netflix", "ChatGPT Plus", "iCloud+ 50GB", "Spotify Premium", "Claude API", "Anthropic API". For API/cloud usage charges, use the platform name + "API" (e.g. "Anthropic API", "OpenAI API"). NOT the legal entity name.
+3. serviceName: The consumer-facing product name. Examples: "Netflix", "ChatGPT Plus", "iCloud+ 50GB", "Spotify Premium", "Claude API", "Anthropic API", "Progressive Auto Insurance". NOT the legal entity name.
 4. amount: The exact amount charged. Look for "Total", "Amount charged", "Payment of", "Amount due", etc. Use the final total, not subtotals or tax-only amounts. Return as a number (e.g. 19.99).
 5. currency: ISO 4217 code (e.g. "USD", "EUR", "GBP", "CAD"). Look for currency symbols ($, €, £) or explicit mentions.
 6. billingCycle: "monthly", "yearly", "weekly", or "quarterly" — ONLY if the email explicitly states the billing frequency. null if not mentioned.`;
+}
 
-  try {
-    const response = await fetch("https://api.anthropic.com/v1/messages", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": apiKey,
-        "anthropic-version": "2023-06-01",
-      },
-      body: JSON.stringify({
-        model: "claude-sonnet-4-20250514",
-        max_tokens: 200,
-        messages: [{ role: "user", content: prompt }],
-      }),
-    });
+function parseAnalysisResponse(text: string): EmailAnalysis {
+  const jsonMatch = text.match(/\{[\s\S]*\}/);
+  if (!jsonMatch) return { ...DEFAULT_ANALYSIS, _error: `No JSON in response: ${text.substring(0, 200)}` } as any;
+  const parsed = JSON.parse(jsonMatch[0]);
+  return {
+    isSubscription: !!parsed.isSubscription,
+    serviceName: parsed.serviceName || null,
+    amount: typeof parsed.amount === "number" ? parsed.amount : null,
+    currency: parsed.currency || null,
+    billingCycle: parsed.billingCycle || null,
+  };
+}
 
-    if (!response.ok) {
-      const errText = await response.text();
-      return { ...DEFAULT_ANALYSIS, _error: `API ${response.status}: ${errText.substring(0, 200)}` } as any;
-    }
+async function analyzeWithOpenAI(prompt: string): Promise<EmailAnalysis> {
+  const apiKey = process.env.OPENAI_API_KEY;
+  if (!apiKey) return { ...DEFAULT_ANALYSIS, _error: "no_openai_key" } as any;
 
-    const data = await response.json();
-    const text = data.content?.[0]?.text || "";
-    const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) return { ...DEFAULT_ANALYSIS, _error: `No JSON in response: ${text.substring(0, 200)}` } as any;
-    const parsed = JSON.parse(jsonMatch[0]);
-    return {
-      isSubscription: !!parsed.isSubscription,
-      serviceName: parsed.serviceName || null,
-      amount: typeof parsed.amount === "number" ? parsed.amount : null,
-      currency: parsed.currency || null,
-      billingCycle: parsed.billingCycle || null,
-    };
-  } catch (err: any) {
-    return { ...DEFAULT_ANALYSIS, _error: `Exception: ${err.message}` } as any;
+  const response = await fetch("https://api.openai.com/v1/chat/completions", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({
+      model: "gpt-4o-mini",
+      max_tokens: 200,
+      temperature: 0,
+      messages: [{ role: "user", content: prompt }],
+    }),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    return { ...DEFAULT_ANALYSIS, _error: `OpenAI ${response.status}: ${errText.substring(0, 200)}` } as any;
   }
+
+  const data = await response.json();
+  const text = data.choices?.[0]?.message?.content || "";
+  return parseAnalysisResponse(text);
+}
+
+async function analyzeWithClaude(prompt: string): Promise<EmailAnalysis> {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) return { ...DEFAULT_ANALYSIS, _error: "no_anthropic_key" } as any;
+
+  const response = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-api-key": apiKey, "anthropic-version": "2023-06-01" },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 200,
+      messages: [{ role: "user", content: prompt }],
+    }),
+  });
+
+  if (!response.ok) {
+    const errText = await response.text();
+    return { ...DEFAULT_ANALYSIS, _error: `Claude ${response.status}: ${errText.substring(0, 200)}` } as any;
+  }
+
+  const data = await response.json();
+  const text = data.content?.[0]?.text || "";
+  return parseAnalysisResponse(text);
+}
+
+async function analyzeEmailWithAI(subject: string, sender: string, bodyText: string, senderFrequency: number = 1): Promise<EmailAnalysis> {
+  const prompt = buildPrompt(subject, sender, bodyText, senderFrequency);
+  // Prefer OpenAI if key is set, fall back to Claude
+  const provider = process.env.AI_PROVIDER || (process.env.OPENAI_API_KEY ? "openai" : "anthropic");
+  if (provider === "openai") {
+    const result = await analyzeWithOpenAI(prompt);
+    if (!(result as any)._error) return result;
+    // Fall back to Claude if OpenAI fails
+    return analyzeWithClaude(prompt);
+  }
+  const result = await analyzeWithClaude(prompt);
+  if (!(result as any)._error) return result;
+  // Fall back to OpenAI if Claude fails
+  return analyzeWithOpenAI(prompt);
 }
 
 function extractBodyText(payload: any): string {
@@ -349,7 +388,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         // Analyze in parallel batches of 5
         for (let i = 0; i < newMessages.length; i += 5) {
           const batch = newMessages.slice(i, i + 5);
-          const results = await Promise.all(batch.map((m) => analyzeEmailWithClaude(m.subject, m.sender, m.bodyText, m.senderFrequency)));
+          const results = await Promise.all(batch.map((m) => analyzeEmailWithAI(m.subject, m.sender, m.bodyText, m.senderFrequency)));
           for (let j = 0; j < batch.length; j++) {
             const m = batch[j];
             const analysis = results[j];
@@ -370,7 +409,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       return res.json({
         scanned: totalScanned, newDetected, skippedExisting,
-        hasApiKey: !!process.env.ANTHROPIC_API_KEY,
+        provider: process.env.AI_PROVIDER || (process.env.OPENAI_API_KEY ? "openai" : "anthropic"),
+        hasOpenAI: !!process.env.OPENAI_API_KEY,
+        hasClaude: !!process.env.ANTHROPIC_API_KEY,
         debug: debugSamples,
       });
     } catch (err: any) { return res.status(500).json({ error: err.message }); }
