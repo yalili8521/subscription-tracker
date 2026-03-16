@@ -22,6 +22,7 @@ import {
 export default function EmailsPage() {
   const { toast } = useToast();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [justImported, setJustImported] = useState<Set<string>>(new Set());
 
   // Check if we just returned from OAuth
   useEffect(() => {
@@ -92,7 +93,8 @@ export default function EmailsPage() {
   const importMutation = useMutation({
     mutationFn: (id: string) =>
       apiRequest("POST", `/api/emails?action=import&id=${id}`),
-    onSuccess: () => {
+    onSuccess: (_data, id) => {
+      setJustImported((prev) => new Set(prev).add(id));
       queryClient.invalidateQueries({ queryKey: ["/api/emails"] });
       queryClient.invalidateQueries({ queryKey: ["/api/subscriptions"] });
       toast({ title: "Subscription imported from email" });
@@ -238,7 +240,7 @@ export default function EmailsPage() {
                   onClick={async () => {
                     const ids = Array.from(selectedIds);
                     for (const id of ids) {
-                      await importMutation.mutateAsync(id);
+                      try { await importMutation.mutateAsync(id); } catch {}
                     }
                     setSelectedIds(new Set());
                   }}
@@ -309,13 +311,17 @@ export default function EmailsPage() {
                     </div>
                     <Button
                       size="sm"
-                      variant="secondary"
+                      variant={justImported.has(email.id) ? "outline" : "secondary"}
                       onClick={() => importMutation.mutate(email.id)}
-                      disabled={importMutation.isPending}
+                      disabled={importMutation.isPending || justImported.has(email.id)}
                       data-testid={`import-email-${email.id}`}
                     >
-                      <Import className="w-3.5 h-3.5 mr-1" />
-                      Import
+                      {justImported.has(email.id) ? (
+                        <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-green-600" />
+                      ) : (
+                        <Import className="w-3.5 h-3.5 mr-1" />
+                      )}
+                      {justImported.has(email.id) ? "Imported" : "Import"}
                     </Button>
                   </div>
                 </CardContent>
