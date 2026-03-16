@@ -24,15 +24,16 @@ const ParsedEmail = mongoose.models.ParsedEmail || mongoose.model("ParsedEmail",
 ));
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
+    return res.status(405).json({ message: "Method not allowed" });
+  }
+
   try {
     await connectDB();
-    if (req.method !== "POST") {
-      res.setHeader("Allow", "POST");
-      return res.status(405).json({ message: "Method not allowed" });
-    }
 
     const { id } = req.query;
-    if (typeof id !== "string") return res.status(400).json({ message: "Invalid ID" });
+    if (typeof id !== "string") return res.status(400).json({ message: "Missing id query parameter" });
 
     const email = await ParsedEmail.findById(id);
     if (!email) return res.status(404).json({ message: "Email not found" });

@@ -89,7 +89,7 @@ export default function EmailsPage() {
 
   const importMutation = useMutation({
     mutationFn: (id: string) =>
-      apiRequest("POST", `/api/emails/${id}/import`),
+      apiRequest("POST", `/api/emails/import?id=${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/emails"] });
       queryClient.invalidateQueries({ queryKey: ["/api/subscriptions"] });

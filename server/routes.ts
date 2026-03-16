@@ -51,9 +51,10 @@ export async function registerRoutes(
   });
 
   // Import email as subscription
-  app.post("/api/emails/:id/import", async (req, res) => {
+  app.post("/api/emails/import", async (req, res) => {
+    const id = req.query.id as string;
     const emails = await storage.getParsedEmails();
-    const email = emails.find((e) => e.id === req.params.id);
+    const email = emails.find((e) => e.id === id);
     if (!email) return res.status(404).json({ message: "Email not found" });
 
     // Create subscription from email data
@@ -75,7 +76,7 @@ export async function registerRoutes(
       source: "email",
     });
 
-    await storage.markEmailImported(req.params.id);
+    await storage.markEmailImported(id);
     res.status(201).json(sub);
   });
 
