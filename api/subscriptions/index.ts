@@ -149,7 +149,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(201).json(sub.toJSON());
     }
 
-    res.setHeader("Allow", "GET, POST");
+    // DELETE /api/subscriptions (no id) — delete all for user
+    if (req.method === "DELETE") {
+      const result = await Subscription.deleteMany({ userId });
+      await ParsedEmail.updateMany({ userId }, { imported: 0 });
+      return res.json({ success: true, deleted: result.deletedCount });
+    }
+
+    res.setHeader("Allow", "GET, POST, DELETE");
     return res.status(405).json({ message: "Method not allowed" });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
