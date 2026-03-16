@@ -299,7 +299,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         try { accessToken = await getValidAccessToken(tokenDoc); } catch { continue; }
 
         const query = encodeURIComponent('subject:(receipt OR invoice OR payment OR billing OR subscription OR "payment confirmation" OR renewal OR charged) newer_than:90d');
-        const listRes = await fetch(`https://www.googleapis.com/gmail/v1/users/me/messages?q=${query}&maxResults=30`, { headers: { Authorization: `Bearer ${accessToken}` } });
+        const listRes = await fetch(`https://www.googleapis.com/gmail/v1/users/me/messages?q=${query}&maxResults=15`, { headers: { Authorization: `Bearer ${accessToken}` } });
         if (!listRes.ok) { console.error("Gmail list failed for", tokenDoc.email); continue; }
         const listData = await listRes.json();
         const messageIds: string[] = (listData.messages || []).map((m: any) => m.id);
@@ -325,6 +325,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           senderCounts[domain] = (senderCounts[domain] || 0) + 1;
         }
 
+        // Pre-filter: skip already-existing emails before calling AI
+        const newMessages: { msg: any; subject: string; sender: string; date: string; rfcMessageId: string | null; bodyText: string; senderFrequency: number }[] = [];
         for (const msg of messages) {
           const headers = msg.payload?.headers || [];
           const subject = headers.find((h: any) => h.name === "Subject")?.value || "";
@@ -335,30 +337,32 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           try { date = new Date(dateStr).toISOString().split("T")[0]; } catch { date = new Date().toISOString().split("T")[0]; }
           const existing = await ParsedEmail.findOne({ subject, date, userId });
           if (existing) { skippedExisting++; continue; }
-
           const domainMatch = sender.match(/@([\w.-]+)/);
           const domain = domainMatch ? domainMatch[1].toLowerCase() : "unknown";
           const senderFrequency = senderCounts[domain] || 1;
-
           const bodyText = extractBodyText(msg.payload);
-          const analysis = await analyzeEmailWithClaude(subject, sender, bodyText, senderFrequency);
+          newMessages.push({ msg, subject, sender, date, rfcMessageId, bodyText, senderFrequency });
+        }
 
-          if (debugSamples.length < 5) {
-            const err = (analysis as any)._error;
-            debugSamples.push(`"${subject.substring(0, 60)}" → isSubscription=${analysis.isSubscription}, service=${analysis.serviceName}, amount=${analysis.amount}, bodyLen=${bodyText.length}${err ? `, ERROR: ${err}` : ""}`);
+        // Analyze in parallel batches of 5
+        for (let i = 0; i < newMessages.length; i += 5) {
+          const batch = newMessages.slice(i, i + 5);
+          const results = await Promise.all(batch.map((m) => analyzeEmailWithClaude(m.subject, m.sender, m.bodyText, m.senderFrequency)));
+          for (let j = 0; j < batch.length; j++) {
+            const m = batch[j];
+            const analysis = results[j];
+            if (debugSamples.length < 5) {
+              const err = (analysis as any)._error;
+              debugSamples.push(`"${m.subject.substring(0, 60)}" → sub=${analysis.isSubscription}, svc=${analysis.serviceName}, amt=${analysis.amount}, body=${m.bodyText.length}${err ? `, ERR: ${err}` : ""}`);
+            }
+            if (!analysis.isSubscription) continue;
+            await ParsedEmail.create({
+              userId, gmailMessageId: m.msg.id || null, rfcMessageId: m.rfcMessageId, subject: m.subject, sender: m.sender, date: m.date,
+              detectedService: analysis.serviceName, detectedAmount: analysis.amount,
+              detectedCycle: analysis.billingCycle, detectedCurrency: analysis.currency, imported: 0,
+            });
+            newDetected++;
           }
-
-          if (!analysis.isSubscription) continue;
-
-          await ParsedEmail.create({
-            userId, gmailMessageId: msg.id || null, rfcMessageId, subject, sender, date,
-            detectedService: analysis.serviceName,
-            detectedAmount: analysis.amount,
-            detectedCycle: analysis.billingCycle,
-            detectedCurrency: analysis.currency,
-            imported: 0,
-          });
-          newDetected++;
         }
       }
       return res.json({
