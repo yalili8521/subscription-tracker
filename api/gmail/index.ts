@@ -118,19 +118,46 @@ function detectService(sender: string, subject: string): string | null {
   return null;
 }
 
-function detectAmount(subject: string): number | null {
-  const patterns = [/\$(\d+(?:\.\d{2})?)/, /USD\s*(\d+(?:\.\d{2})?)/i, /(\d+(?:\.\d{2})?)\s*USD/i, /charged\s*\$?(\d+(?:\.\d{2})?)/i, /amount[:\s]*\$?(\d+(?:\.\d{2})?)/i];
-  for (const p of patterns) { const m = subject.match(p); if (m) return parseFloat(m[1]); }
+function detectAmount(text: string): number | null {
+  const patterns = [
+    /(?:total|amount|charged|charge|price|cost|paid|payment)[:\s]*\$(\d+(?:\.\d{2})?)/i,
+    /\$(\d+(?:\.\d{2})?)\s*(?:USD|total|charged|due)/i,
+    /\$(\d+\.\d{2})/,
+    /USD\s*(\d+\.\d{2})/i,
+    /(\d+\.\d{2})\s*USD/i,
+  ];
+  for (const p of patterns) { const m = text.match(p); if (m) return parseFloat(m[1]); }
   return null;
 }
 
-function detectCycle(subject: string): string | null {
-  const l = subject.toLowerCase();
-  if (/monthly|per month|\/mo\b/.test(l)) return "monthly";
-  if (/yearly|annual|per year|\/yr\b/.test(l)) return "yearly";
-  if (/weekly|per week/.test(l)) return "weekly";
-  if (/quarterly/.test(l)) return "quarterly";
-  return "monthly";
+function detectCycle(text: string): string | null {
+  const l = text.toLowerCase();
+  if (/monthly|per month|\/mo\b|every month|each month/.test(l)) return "monthly";
+  if (/yearly|annual|per year|\/yr\b|every year|each year/.test(l)) return "yearly";
+  if (/weekly|per week|every week/.test(l)) return "weekly";
+  if (/quarterly|every 3 months|every three months/.test(l)) return "quarterly";
+  return null;
+}
+
+function extractBodyText(payload: any): string {
+  if (!payload) return "";
+  // Plain text part
+  if (payload.mimeType === "text/plain" && payload.body?.data) {
+    return Buffer.from(payload.body.data, "base64url").toString("utf-8");
+  }
+  // Multipart — recurse into parts
+  if (payload.parts) {
+    for (const part of payload.parts) {
+      const text = extractBodyText(part);
+      if (text) return text;
+    }
+  }
+  // HTML fallback — strip tags
+  if (payload.mimeType === "text/html" && payload.body?.data) {
+    const html = Buffer.from(payload.body.data, "base64url").toString("utf-8");
+    return html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").substring(0, 3000);
+  }
+  return "";
 }
 
 async function getValidAccessToken(userId: string): Promise<string> {
@@ -232,12 +259,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const messageIds: string[] = (listData.messages || []).map((m: any) => m.id);
       if (messageIds.length === 0) return res.json({ scanned: 0, newDetected: 0 });
 
-      const batchSize = 10;
+      const batchSize = 5;
       const messages: any[] = [];
       for (let i = 0; i < messageIds.length; i += batchSize) {
         const batch = messageIds.slice(i, i + batchSize);
         const results = await Promise.all(batch.map((id) =>
-          fetch(`https://www.googleapis.com/gmail/v1/users/me/messages/${id}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date`, { headers: { Authorization: `Bearer ${accessToken}` } }).then((r) => (r.ok ? r.json() : null))
+          fetch(`https://www.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers: { Authorization: `Bearer ${accessToken}` } }).then((r) => (r.ok ? r.json() : null))
         ));
         messages.push(...results.filter(Boolean));
       }
@@ -252,7 +279,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         try { date = new Date(dateStr).toISOString().split("T")[0]; } catch { date = new Date().toISOString().split("T")[0]; }
         const existing = await ParsedEmail.findOne({ subject, date, userId });
         if (existing) continue;
-        await ParsedEmail.create({ userId, gmailMessageId: msg.id || null, subject, sender, date, detectedService: detectService(sender, subject), detectedAmount: detectAmount(subject), detectedCycle: detectCycle(subject), imported: 0 });
+
+        // Extract body text for better amount/cycle detection
+        const bodyText = extractBodyText(msg.payload);
+        const fullText = subject + " " + bodyText;
+
+        const detectedAmount = detectAmount(fullText);
+        const detectedCycle = detectCycle(fullText) || "monthly";
+
+        await ParsedEmail.create({ userId, gmailMessageId: msg.id || null, subject, sender, date, detectedService: detectService(sender, subject), detectedAmount, detectedCycle, imported: 0 });
         newDetected++;
       }
       return res.json({ scanned: messages.length, newDetected });

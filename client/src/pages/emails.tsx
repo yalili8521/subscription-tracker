@@ -267,7 +267,7 @@ export default function EmailsPage() {
                     className="shrink-0"
                   />
                   <a
-                    href={email.gmailMessageId ? `https://mail.google.com/mail/u/0/#inbox/${email.gmailMessageId}` : undefined}
+                    href={email.gmailMessageId ? `https://mail.google.com/mail/u/0/#all/${email.gmailMessageId}` : undefined}
                     target="_blank"
                     rel="noopener noreferrer"
                     className={`flex items-center gap-3 flex-1 min-w-0 ${email.gmailMessageId ? "cursor-pointer" : ""}`}
@@ -342,7 +342,7 @@ export default function EmailsPage() {
               >
                 <CardContent className="p-3 flex items-center gap-3">
                   <a
-                    href={email.gmailMessageId ? `https://mail.google.com/mail/u/0/#inbox/${email.gmailMessageId}` : undefined}
+                    href={email.gmailMessageId ? `https://mail.google.com/mail/u/0/#all/${email.gmailMessageId}` : undefined}
                     target="_blank"
                     rel="noopener noreferrer"
                     className={`flex items-center gap-3 flex-1 min-w-0 ${email.gmailMessageId ? "cursor-pointer" : ""}`}
