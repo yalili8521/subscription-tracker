@@ -11,7 +11,6 @@ import {
   DollarSign,
   CreditCard,
   TrendingUp,
-  AlertCircle,
   Trash2,
   Pencil,
   Tv,
@@ -31,10 +30,22 @@ import {
   Utensils,
   Smartphone,
 } from "lucide-react";
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { EditSubscriptionDialog } from "@/components/edit-subscription-dialog";
 import { AddSubscriptionSheet } from "@/components/add-subscription-sheet";
-import { format, differenceInDays, parseISO } from "date-fns";
+import {
+  format,
+  differenceInDays,
+  parseISO,
+  startOfMonth,
+  endOfMonth,
+  eachDayOfInterval,
+  getDay,
+  addMonths,
+  subMonths,
+  isToday,
+} from "date-fns";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 
 const iconMap: Record<string, React.ElementType> = {
   tv: Tv,
@@ -115,19 +126,55 @@ export default function Dashboard() {
   );
   const totalYearly = totalMonthly * 12;
 
-  const upcoming = [...(subscriptions || [])]
-    .filter((s) => s.status === "active")
-    .sort(
-      (a, b) =>
-        new Date(a.nextPaymentDate).getTime() -
-        new Date(b.nextPaymentDate).getTime()
-    )
-    .slice(0, 5);
+  const [calMonth, setCalMonth] = useState(new Date());
 
-  const nextPayment = upcoming[0];
-  const daysUntilNext = nextPayment
-    ? differenceInDays(parseISO(nextPayment.nextPaymentDate), new Date())
-    : 0;
+  const subscriptionsByDate = useMemo(() => {
+    if (!subscriptions) return new Map<string, Subscription[]>();
+    const map = new Map<string, Subscription[]>();
+    const monthStart = startOfMonth(calMonth);
+    const monthEnd = endOfMonth(calMonth);
+    for (const sub of subscriptions) {
+      if (sub.status !== "active") continue;
+      const payDate = parseISO(sub.nextPaymentDate);
+      const dayOfMonth = payDate.getDate();
+      if (payDate >= monthStart && payDate <= monthEnd) {
+        const key = format(payDate, "yyyy-MM-dd");
+        if (!map.has(key)) map.set(key, []);
+        map.get(key)!.push(sub);
+      } else if (sub.billingCycle === "monthly") {
+        const projectedDate = new Date(calMonth.getFullYear(), calMonth.getMonth(), Math.min(dayOfMonth, endOfMonth(calMonth).getDate()));
+        if (projectedDate >= monthStart && projectedDate <= monthEnd) {
+          const key = format(projectedDate, "yyyy-MM-dd");
+          if (!map.has(key)) map.set(key, []);
+          map.get(key)!.push(sub);
+        }
+      } else if (sub.billingCycle === "weekly") {
+        const days = eachDayOfInterval({ start: monthStart, end: monthEnd });
+        for (const day of days) {
+          if (getDay(day) === getDay(payDate)) {
+            const key = format(day, "yyyy-MM-dd");
+            if (!map.has(key)) map.set(key, []);
+            map.get(key)!.push(sub);
+          }
+        }
+      }
+    }
+    return map;
+  }, [subscriptions, calMonth]);
+
+  const calDays = useMemo(() => {
+    const monthStart = startOfMonth(calMonth);
+    const monthEnd = endOfMonth(calMonth);
+    const allDays = eachDayOfInterval({ start: monthStart, end: monthEnd });
+    const startDayOfWeek = getDay(monthStart);
+    const padded: (Date | null)[] = [];
+    for (let i = 0; i < startDayOfWeek; i++) padded.push(null);
+    padded.push(...allDays);
+    return padded;
+  }, [calMonth]);
+
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  const selectedSubs = selectedDate ? subscriptionsByDate.get(selectedDate) || [] : [];
 
   return (
     <div className="p-6 space-y-6 max-w-5xl">
@@ -196,32 +243,6 @@ export default function Dashboard() {
           </CardContent>
         </Card>
       </div>
-
-      {/* Upcoming payments */}
-      {nextPayment && (
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="w-9 h-9 rounded-md bg-chart-4/10 flex items-center justify-center">
-                <AlertCircle className="w-4 h-4 text-chart-4" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-xs text-muted-foreground">Next payment</p>
-                <p className="text-sm font-medium">
-                  {nextPayment.name} &middot; ${nextPayment.amount.toFixed(2)}
-                </p>
-              </div>
-              <Badge variant="secondary" className="text-xs shrink-0">
-                {daysUntilNext <= 0
-                  ? "Today"
-                  : daysUntilNext === 1
-                    ? "Tomorrow"
-                    : `In ${daysUntilNext} days`}
-              </Badge>
-            </div>
-          </CardContent>
-        </Card>
-      )}
 
       {/* Subscription list */}
       <div>
@@ -316,6 +337,96 @@ export default function Dashboard() {
               </Card>
             );
           })}
+        </div>
+      </div>
+
+      {/* Payment Calendar */}
+      <div>
+        <h2 className="text-sm font-medium text-muted-foreground mb-3">
+          Payment calendar
+        </h2>
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_260px] gap-4">
+          <Card>
+            <CardContent className="p-4">
+              <div className="flex items-center justify-between mb-4">
+                <Button size="icon" variant="ghost" onClick={() => setCalMonth((m) => subMonths(m, 1))}>
+                  <ChevronLeft className="w-4 h-4" />
+                </Button>
+                <h3 className="text-sm font-semibold">{format(calMonth, "MMMM yyyy")}</h3>
+                <Button size="icon" variant="ghost" onClick={() => setCalMonth((m) => addMonths(m, 1))}>
+                  <ChevronRight className="w-4 h-4" />
+                </Button>
+              </div>
+              <div className="grid grid-cols-7 mb-1">
+                {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((d) => (
+                  <div key={d} className="text-center text-xs text-muted-foreground py-2 font-medium">{d}</div>
+                ))}
+              </div>
+              <div className="grid grid-cols-7">
+                {calDays.map((day, i) => {
+                  if (!day) return <div key={`empty-${i}`} className="aspect-square" />;
+                  const dateKey = format(day, "yyyy-MM-dd");
+                  const daySubs = subscriptionsByDate.get(dateKey) || [];
+                  const hasSubs = daySubs.length > 0;
+                  const isSelected = selectedDate === dateKey;
+                  const today = isToday(day);
+                  return (
+                    <button
+                      key={dateKey}
+                      onClick={() => setSelectedDate(isSelected ? null : dateKey)}
+                      className={`aspect-square flex flex-col items-center justify-center rounded-md text-sm relative transition-colors ${
+                        isSelected ? "bg-primary text-primary-foreground"
+                          : today ? "bg-accent font-medium"
+                          : "hover:bg-accent/50"
+                      }`}
+                    >
+                      <span className={today && !isSelected ? "font-semibold" : ""}>{format(day, "d")}</span>
+                      {hasSubs && (
+                        <div className="flex gap-0.5 mt-0.5">
+                          {daySubs.slice(0, 3).map((s, idx) => (
+                            <span key={idx} className="w-1.5 h-1.5 rounded-full" style={{ backgroundColor: isSelected ? "white" : s.color }} />
+                          ))}
+                          {daySubs.length > 3 && <span className="text-[9px] text-muted-foreground leading-none">+{daySubs.length - 3}</span>}
+                        </div>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="space-y-4">
+            {selectedDate && selectedSubs.length > 0 ? (
+              <Card>
+                <CardContent className="p-4">
+                  <p className="text-xs text-muted-foreground mb-3">{format(parseISO(selectedDate), "EEEE, MMMM d")}</p>
+                  <div className="space-y-3">
+                    {selectedSubs.map((sub) => (
+                      <div key={sub.id} className="flex items-center gap-2.5">
+                        <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: sub.color }} />
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium truncate">{sub.name}</p>
+                          <p className="text-xs text-muted-foreground">{sub.billingCycle}</p>
+                        </div>
+                        <p className="text-sm font-semibold tabular-nums shrink-0">${sub.amount.toFixed(2)}</p>
+                      </div>
+                    ))}
+                    <div className="pt-2 border-t border-border flex justify-between items-center">
+                      <p className="text-xs text-muted-foreground">Total</p>
+                      <p className="text-sm font-semibold tabular-nums">${selectedSubs.reduce((sum, s) => sum + s.amount, 0).toFixed(2)}</p>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+            ) : (
+              <Card>
+                <CardContent className="p-4">
+                  <p className="text-xs text-muted-foreground">Select a date to see payments</p>
+                </CardContent>
+              </Card>
+            )}
+          </div>
         </div>
       </div>
 
