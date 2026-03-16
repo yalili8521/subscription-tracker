@@ -6,3 +6,5 @@ subtracker.db-wal
 subtracker.db-shm
 *.env
 .env.local
+
+.vercel

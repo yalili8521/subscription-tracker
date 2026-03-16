@@ -1,6 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { connectDB } from "../../_lib/db";
-import { ParsedEmail, Subscription } from "../../_lib/models";
+import { connectDB } from "../../lib/db";
+import { ParsedEmail, Subscription } from "../../lib/models";
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   await connectDB();
 

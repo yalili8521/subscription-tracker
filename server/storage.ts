@@ -7,7 +7,7 @@ import {
 import {
   Subscription as SubscriptionModel,
   ParsedEmail as ParsedEmailModel,
-} from "../api/_lib/models";
+} from "../api/lib/models";
 import { connectDB } from "./db";
 
 export interface IStorage {
