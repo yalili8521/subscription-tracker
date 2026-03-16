@@ -75,6 +75,7 @@ const parsedEmailSchema = new Schema(
   {
     userId: { type: String, required: true, index: true },
     gmailMessageId: { type: String, default: null },
+    gmailThreadId: { type: String, default: null },
     rfcMessageId: { type: String, default: null },
     subject: { type: String, required: true },
     sender: { type: String, required: true },
@@ -357,7 +358,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             }
             if (!analysis.isSubscription) continue;
             await ParsedEmail.create({
-              userId, gmailMessageId: m.msg.id || null, rfcMessageId: m.rfcMessageId, subject: m.subject, sender: m.sender, date: m.date,
+              userId, gmailMessageId: m.msg.id || null, gmailThreadId: m.msg.threadId || null, rfcMessageId: m.rfcMessageId, subject: m.subject, sender: m.sender, date: m.date,
               detectedService: analysis.serviceName, detectedAmount: analysis.amount,
               detectedCycle: analysis.billingCycle, detectedCurrency: analysis.currency, imported: 0,
             });
