@@ -139,7 +139,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               size="icon"
               variant="ghost"
               onClick={async () => {
-                await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+                await fetch("/api/auth?action=logout", { method: "POST", credentials: "include" });
                 window.location.reload();
               }}
               data-testid="logout-btn"

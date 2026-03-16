@@ -12,6 +12,8 @@ async function connectDB() {
   return cached.conn;
 }
 
+const toJsonOpts = { timestamps: false as const, toJSON: { virtuals: true, transform: (_doc: any, ret: Record<string, any>) => { ret.id = ret._id.toString(); delete ret._id; delete ret.__v; return ret; } } };
+
 const parsedEmailSchema = new Schema(
   {
     userId: { type: String, required: true, index: true },
@@ -24,22 +26,60 @@ const parsedEmailSchema = new Schema(
     detectedCycle: { type: String, default: null },
     imported: { type: Number, default: 0 },
   },
-  { timestamps: false, toJSON: { virtuals: true, transform: (_doc: any, ret: Record<string, any>) => { ret.id = ret._id.toString(); delete ret._id; delete ret.__v; return ret; } } }
+  toJsonOpts
 );
 const ParsedEmail = mongoose.models.ParsedEmail || mongoose.model("ParsedEmail", parsedEmailSchema);
+
+const Subscription = mongoose.models.Subscription || mongoose.model("Subscription", new Schema(
+  { userId: { type: String, required: true, index: true }, name: { type: String, required: true }, amount: { type: Number, required: true }, currency: { type: String, default: "USD" }, billingCycle: { type: String, required: true }, category: { type: String, required: true }, nextPaymentDate: { type: String, required: true }, color: { type: String, default: "#01696F" }, icon: { type: String, default: "credit-card" }, status: { type: String, default: "active" }, notes: { type: String, default: null }, source: { type: String, default: "manual" } },
+  toJsonOpts
+));
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const user = verifyAuth(req);
   if (!user) return res.status(401).json({ message: "Unauthorized" });
+  const userId = user.googleId;
+  const action = req.query.action as string | undefined;
 
   try {
     await connectDB();
-    if (req.method === "GET") {
-      const emails = await ParsedEmail.find({ userId: user.googleId }).sort({ _id: 1 });
+
+    // GET /api/emails — list all parsed emails
+    if (!action && req.method === "GET") {
+      const emails = await ParsedEmail.find({ userId }).sort({ _id: 1 });
       return res.json(emails.map((e) => e.toJSON()));
     }
-    res.setHeader("Allow", "GET");
-    return res.status(405).json({ message: "Method not allowed" });
+
+    // POST /api/emails?action=import&id=xxx — import email as subscription
+    if (action === "import" && req.method === "POST") {
+      const { id } = req.query;
+      if (typeof id !== "string") return res.status(400).json({ message: "Missing id query parameter" });
+
+      const email = await ParsedEmail.findOne({ _id: id, userId });
+      if (!email) return res.status(404).json({ message: "Email not found" });
+
+      const nextDate = new Date(new Date(email.date).getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
+
+      const sub = await Subscription.create({
+        userId,
+        name: email.detectedService || "Unknown Service",
+        amount: email.detectedAmount || 0,
+        currency: "USD",
+        billingCycle: email.detectedCycle || "monthly",
+        category: "software",
+        nextPaymentDate: nextDate,
+        color: "#01696F",
+        icon: "mail",
+        status: "active",
+        notes: `Imported from email: ${email.subject}`,
+        source: "email",
+      });
+
+      await ParsedEmail.findOneAndUpdate({ _id: id, userId }, { imported: 1 });
+      return res.status(201).json(sub.toJSON());
+    }
+
+    return res.status(400).json({ message: "Invalid request" });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
   }

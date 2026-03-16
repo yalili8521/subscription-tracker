@@ -30,7 +30,7 @@ export default function EmailsPage() {
       toast({ title: "Gmail connected successfully!" });
       // Clean the URL
       window.history.replaceState({}, "", window.location.pathname);
-      queryClient.invalidateQueries({ queryKey: ["/api/gmail/status"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/gmail?action=status"] });
     }
     if (params.get("gmail_error")) {
       toast({
@@ -43,7 +43,7 @@ export default function EmailsPage() {
   }, []);
 
   const { data: gmailStatus, isLoading: statusLoading } = useQuery<GmailStatus>({
-    queryKey: ["/api/gmail/status"],
+    queryKey: ["/api/gmail?action=status"],
   });
 
   const { data: emails, isLoading } = useQuery<ParsedEmail[]>({
@@ -52,7 +52,7 @@ export default function EmailsPage() {
 
   const connectMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest("GET", "/api/gmail/auth");
+      const res = await apiRequest("GET", "/api/gmail?action=auth");
       const data = await res.json();
       return data.url;
     },
@@ -66,7 +66,7 @@ export default function EmailsPage() {
 
   const scanMutation = useMutation({
     mutationFn: async () => {
-      const res = await apiRequest("POST", "/api/gmail/scan");
+      const res = await apiRequest("POST", "/api/gmail?action=scan");
       return res.json() as Promise<GmailScanResult>;
     },
     onSuccess: (data) => {
@@ -82,16 +82,16 @@ export default function EmailsPage() {
   });
 
   const disconnectMutation = useMutation({
-    mutationFn: () => apiRequest("POST", "/api/gmail/disconnect"),
+    mutationFn: () => apiRequest("POST", "/api/gmail?action=disconnect"),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/gmail/status"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/gmail?action=status"] });
       toast({ title: "Gmail disconnected" });
     },
   });
 
   const importMutation = useMutation({
     mutationFn: (id: string) =>
-      apiRequest("POST", `/api/emails/import?id=${id}`),
+      apiRequest("POST", `/api/emails?action=import&id=${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/emails"] });
       queryClient.invalidateQueries({ queryKey: ["/api/subscriptions"] });

@@ -43,7 +43,7 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserInfo | null>(null);
 
   useEffect(() => {
-    fetch("/api/auth/check", { credentials: "include" })
+    fetch("/api/auth?action=check", { credentials: "include" })
       .then(async (res) => {
         if (res.ok) {
           const data = await res.json();
