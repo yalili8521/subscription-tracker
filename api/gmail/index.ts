@@ -87,11 +87,15 @@ interface EmailAnalysis {
 
 const DEFAULT_ANALYSIS: EmailAnalysis = { isSubscription: false, serviceName: null, amount: null, currency: null, billingCycle: null };
 
-async function analyzeEmailWithClaude(subject: string, sender: string, bodyText: string): Promise<EmailAnalysis> {
+async function analyzeEmailWithClaude(subject: string, sender: string, bodyText: string, senderFrequency: number = 1): Promise<EmailAnalysis> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return DEFAULT_ANALYSIS;
 
   const truncatedBody = bodyText.substring(0, 6000);
+  const frequencyHint = senderFrequency > 1
+    ? `\n\nNote: This sender has sent ${senderFrequency} billing-related emails in the last 90 days, which strongly suggests a recurring subscription.`
+    : "";
+
   const prompt = `You are analyzing an email to determine if it represents a charge or receipt for a subscription or recurring service. Read carefully.
 
 <email>
@@ -99,17 +103,17 @@ From: ${sender}
 Subject: ${subject}
 
 ${truncatedBody}
-</email>
+</email>${frequencyHint}
 
 Respond with ONLY a JSON object, nothing else:
 
 {"isSubscription": boolean, "serviceName": string|null, "amount": number|null, "currency": string|null, "billingCycle": string|null}
 
 Guidelines:
-1. isSubscription = true ONLY if this email is a payment receipt, invoice, charge confirmation, or billing statement for a recurring/subscription service. This includes: streaming (Netflix, Spotify, YouTube Premium), cloud storage (iCloud, Google One, Dropbox), software subscriptions (Adobe, Microsoft 365, ChatGPT Plus), memberships, API usage charges, domain renewals, hosting, etc.
+1. isSubscription = true if this email is a payment receipt, invoice, charge confirmation, billing statement, or renewal notice for a recurring/subscription service. This includes: streaming (Netflix, Spotify, YouTube Premium), cloud storage (iCloud, Google One, Dropbox), software subscriptions (Adobe, Microsoft 365, ChatGPT Plus), memberships, API usage charges (Anthropic, OpenAI), domain renewals, hosting, SaaS tools, etc. When in doubt and the email contains a charge amount, lean towards true.
 2. isSubscription = false for: marketing/promotional emails, sale offers, free trial notifications with no charge, shipping confirmations, one-time purchases, account notifications, password resets, newsletters.
-3. serviceName: The consumer-facing product name. Examples: "Netflix", "ChatGPT Plus", "iCloud+ 50GB", "Spotify Premium", "Claude Pro". NOT the legal entity name like "Anthropic, PBC" — use the product name instead.
-4. amount: The exact dollar amount charged. Look for "Total", "Amount charged", "Payment of", etc. Use the final total, not subtotals or tax-only amounts. Return as a number (e.g. 19.99).
+3. serviceName: The consumer-facing product name. Examples: "Netflix", "ChatGPT Plus", "iCloud+ 50GB", "Spotify Premium", "Claude API", "Anthropic API". For API/cloud usage charges, use the platform name + "API" (e.g. "Anthropic API", "OpenAI API"). NOT the legal entity name.
+4. amount: The exact amount charged. Look for "Total", "Amount charged", "Payment of", "Amount due", etc. Use the final total, not subtotals or tax-only amounts. Return as a number (e.g. 19.99).
 5. currency: ISO 4217 code (e.g. "USD", "EUR", "GBP", "CAD"). Look for currency symbols ($, €, £) or explicit mentions.
 6. billingCycle: "monthly", "yearly", "weekly", or "quarterly" — ONLY if the email explicitly states the billing frequency. null if not mentioned.`;
 
@@ -282,6 +286,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         messages.push(...results.filter(Boolean));
       }
 
+      // Pre-process: count how many emails come from each sender domain
+      const senderCounts: Record<string, number> = {};
+      for (const msg of messages) {
+        const sender = (msg.payload?.headers || []).find((h: any) => h.name === "From")?.value || "";
+        const domainMatch = sender.match(/@([\w.-]+)/);
+        const domain = domainMatch ? domainMatch[1].toLowerCase() : "unknown";
+        senderCounts[domain] = (senderCounts[domain] || 0) + 1;
+      }
+
       let newDetected = 0;
       let apiErrors = 0;
       let skippedExisting = 0;
@@ -297,8 +310,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const existing = await ParsedEmail.findOne({ subject, date, userId });
         if (existing) { skippedExisting++; continue; }
 
+        // Get sender frequency info
+        const domainMatch = sender.match(/@([\w.-]+)/);
+        const domain = domainMatch ? domainMatch[1].toLowerCase() : "unknown";
+        const senderFrequency = senderCounts[domain] || 1;
+
         const bodyText = extractBodyText(msg.payload);
-        const analysis = await analyzeEmailWithClaude(subject, sender, bodyText);
+        const analysis = await analyzeEmailWithClaude(subject, sender, bodyText, senderFrequency);
 
         // Collect debug info for first few emails
         if (debugSamples.length < 3) {
