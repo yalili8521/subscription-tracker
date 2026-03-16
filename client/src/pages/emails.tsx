@@ -299,7 +299,9 @@ export default function EmailsPage() {
                   <div className="text-right shrink-0 flex items-center gap-3">
                     <div>
                       <p className="text-sm font-semibold tabular-nums">
-                        {email.detectedAmount != null ? `$${email.detectedAmount.toFixed(2)}` : "$ —"}
+                        {email.detectedAmount != null
+                          ? `${email.detectedCurrency === "USD" || !email.detectedCurrency ? "$" : email.detectedCurrency + " "}${email.detectedAmount.toFixed(2)}`
+                          : "—"}
                       </p>
                       <Badge variant="secondary" className="text-xs">
                         {email.detectedCycle || "unknown"}

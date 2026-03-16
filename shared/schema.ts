@@ -52,6 +52,7 @@ export interface ParsedEmail {
   detectedService: string | null;
   detectedAmount: number | null;
   detectedCycle: string | null;
+  detectedCurrency: string | null;
   imported: number;
 }
 
@@ -63,6 +64,7 @@ export const insertParsedEmailSchema = z.object({
   detectedService: z.string().nullable().default(null),
   detectedAmount: z.number().nullable().default(null),
   detectedCycle: z.string().nullable().default(null),
+  detectedCurrency: z.string().nullable().default(null),
   imported: z.number().default(0),
 });
 

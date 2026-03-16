@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import mongoose, { Schema } from "mongoose";
 import crypto from "crypto";
+import Anthropic from "@anthropic-ai/sdk";
 
 const TOKEN_SECRET = process.env.SESSION_SECRET || process.env.APP_PASSWORD || "fallback-secret";
 interface AuthUser { googleId: string; email: string; name: string; picture: string; }
@@ -67,6 +68,7 @@ const parsedEmailSchema = new Schema(
     detectedService: { type: String, default: null },
     detectedAmount: { type: Number, default: null },
     detectedCycle: { type: String, default: null },
+    detectedCurrency: { type: String, default: null },
     imported: { type: Number, default: 0 },
   },
   toJsonOpts
@@ -74,69 +76,71 @@ const parsedEmailSchema = new Schema(
 
 const ParsedEmail = mongoose.models.ParsedEmail || mongoose.model("ParsedEmail", parsedEmailSchema);
 
-// --- Email parsing logic ---
+// --- AI-powered email analysis ---
 
-const KNOWN_SERVICES: Record<string, string> = {
-  "netflix.com": "Netflix", "spotify.com": "Spotify", "apple.com": "Apple",
-  "itunes.com": "Apple", "google.com": "Google", "youtube.com": "YouTube",
-  "amazon.com": "Amazon", "hulu.com": "Hulu", "disneyplus.com": "Disney+",
-  "disney.com": "Disney+", "hbomax.com": "HBO Max", "max.com": "Max",
-  "adobe.com": "Adobe", "microsoft.com": "Microsoft", "dropbox.com": "Dropbox",
-  "github.com": "GitHub", "notion.so": "Notion", "makenotion.com": "Notion",
-  "figma.com": "Figma", "slack.com": "Slack", "zoom.us": "Zoom",
-  "openai.com": "OpenAI", "anthropic.com": "Anthropic", "canva.com": "Canva",
-  "grammarly.com": "Grammarly", "nordvpn.com": "NordVPN", "expressvpn.com": "ExpressVPN",
-  "1password.com": "1Password", "lastpass.com": "LastPass", "twitch.tv": "Twitch",
-  "crunchyroll.com": "Crunchyroll", "paramount.com": "Paramount+", "peacocktv.com": "Peacock",
-  "audible.com": "Audible", "linkedin.com": "LinkedIn", "medium.com": "Medium",
-  "nytimes.com": "NY Times", "washingtonpost.com": "Washington Post", "icloud.com": "iCloud+",
-};
-
-function detectService(sender: string, subject: string): string | null {
-  const senderLower = sender.toLowerCase();
-  for (const [domain, name] of Object.entries(KNOWN_SERVICES)) {
-    if (senderLower.includes(domain)) return name;
-  }
-  const subjectPatterns = [
-    /your (\w[\w\s]*?) (?:subscription|membership|plan|receipt)/i,
-    /(?:receipt|invoice|payment) (?:for|from) (\w[\w\s]*?)(?:\s|$|\.)/i,
-    /(\w[\w\s]*?) (?:billing|charge|payment)/i,
-  ];
-  for (const pattern of subjectPatterns) {
-    const match = subject.match(pattern);
-    if (match) return match[1].trim();
-  }
-  const nameMatch = sender.match(/^"?([^"<]+)"?\s*</);
-  if (nameMatch) return nameMatch[1].trim();
-  const domainMatch = sender.match(/@([\w.-]+)\./);
-  if (domainMatch) {
-    const domain = domainMatch[1];
-    if (!["gmail", "yahoo", "outlook", "hotmail", "mail", "email", "noreply", "no-reply"].includes(domain)) {
-      return domain.charAt(0).toUpperCase() + domain.slice(1);
-    }
-  }
-  return null;
+interface EmailAnalysis {
+  isSubscription: boolean;
+  serviceName: string | null;
+  amount: number | null;
+  currency: string | null;
+  billingCycle: string | null;
 }
 
-function detectAmount(text: string): number | null {
-  const patterns = [
-    /(?:total|amount|charged|charge|price|cost|paid|payment)[:\s]*\$(\d+(?:\.\d{2})?)/i,
-    /\$(\d+(?:\.\d{2})?)\s*(?:USD|total|charged|due)/i,
-    /\$(\d+\.\d{2})/,
-    /USD\s*(\d+\.\d{2})/i,
-    /(\d+\.\d{2})\s*USD/i,
-  ];
-  for (const p of patterns) { const m = text.match(p); if (m) return parseFloat(m[1]); }
-  return null;
+async function analyzeEmailWithClaude(subject: string, sender: string, bodyText: string): Promise<EmailAnalysis> {
+  const apiKey = process.env.ANTHROPIC_API_KEY;
+  if (!apiKey) {
+    return { isSubscription: false, serviceName: null, amount: null, currency: null, billingCycle: null };
+  }
+
+  const client = new Anthropic({ apiKey });
+  const truncatedBody = bodyText.substring(0, 4000);
+
+  const response = await client.messages.create({
+    model: "claude-haiku-4-5-20251001",
+    max_tokens: 300,
+    messages: [{
+      role: "user",
+      content: `Analyze this email and determine if it's a subscription/recurring payment receipt. Extract the details.
+
+From: ${sender}
+Subject: ${subject}
+Body:
+${truncatedBody}
+
+Respond in JSON only, no other text:
+{
+  "isSubscription": true/false,
+  "serviceName": "exact service name" or null,
+  "amount": number or null,
+  "currency": "USD"/"EUR"/etc or null,
+  "billingCycle": "monthly"/"yearly"/"weekly"/"quarterly" or null
 }
 
-function detectCycle(text: string): string | null {
-  const l = text.toLowerCase();
-  if (/monthly|per month|\/mo\b|every month|each month/.test(l)) return "monthly";
-  if (/yearly|annual|per year|\/yr\b|every year|each year/.test(l)) return "yearly";
-  if (/weekly|per week|every week/.test(l)) return "weekly";
-  if (/quarterly|every 3 months|every three months/.test(l)) return "quarterly";
-  return null;
+Rules:
+- isSubscription: true if this is a receipt, invoice, or confirmation for a recurring subscription or membership charge
+- serviceName: the actual product/service name (e.g. "Netflix", "ChatGPT Plus", "iCloud+ 50GB"), not the company's billing department name
+- amount: the exact amount charged, as a number (no currency symbol). If multiple amounts, use the total charged
+- currency: the 3-letter currency code
+- billingCycle: only if explicitly stated in the email. null if not mentioned
+- If this is NOT a subscription email (e.g. marketing, one-time purchase, shipping notification), set isSubscription to false and all other fields to null`
+    }],
+  });
+
+  try {
+    const text = response.content[0].type === "text" ? response.content[0].text : "";
+    const jsonMatch = text.match(/\{[\s\S]*\}/);
+    if (!jsonMatch) return { isSubscription: false, serviceName: null, amount: null, currency: null, billingCycle: null };
+    const parsed = JSON.parse(jsonMatch[0]);
+    return {
+      isSubscription: !!parsed.isSubscription,
+      serviceName: parsed.serviceName || null,
+      amount: typeof parsed.amount === "number" ? parsed.amount : null,
+      currency: parsed.currency || null,
+      billingCycle: parsed.billingCycle || null,
+    };
+  } catch {
+    return { isSubscription: false, serviceName: null, amount: null, currency: null, billingCycle: null };
+  }
 }
 
 function extractBodyText(payload: any): string {
@@ -251,6 +255,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const userId = user.googleId;
     try {
       await connectDB();
+      // Clear old non-imported results so AI can re-analyze fresh
+      await ParsedEmail.deleteMany({ userId, imported: 0 });
       const accessToken = await getValidAccessToken(userId);
       const query = encodeURIComponent('subject:(receipt OR invoice OR payment OR billing OR subscription OR "payment confirmation" OR renewal OR charged) newer_than:90d');
       const listRes = await fetch(`https://www.googleapis.com/gmail/v1/users/me/messages?q=${query}&maxResults=30`, { headers: { Authorization: `Bearer ${accessToken}` } });
@@ -280,14 +286,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const existing = await ParsedEmail.findOne({ subject, date, userId });
         if (existing) continue;
 
-        // Extract body text for better amount/cycle detection
         const bodyText = extractBodyText(msg.payload);
-        const fullText = subject + " " + bodyText;
+        const analysis = await analyzeEmailWithClaude(subject, sender, bodyText);
 
-        const detectedAmount = detectAmount(fullText);
-        const detectedCycle = detectCycle(fullText);
+        // Only save emails that Claude identifies as subscription receipts
+        if (!analysis.isSubscription) continue;
 
-        await ParsedEmail.create({ userId, gmailMessageId: msg.id || null, subject, sender, date, detectedService: detectService(sender, subject), detectedAmount, detectedCycle, imported: 0 });
+        await ParsedEmail.create({
+          userId, gmailMessageId: msg.id || null, subject, sender, date,
+          detectedService: analysis.serviceName,
+          detectedAmount: analysis.amount,
+          detectedCycle: analysis.billingCycle,
+          detectedCurrency: analysis.currency,
+          imported: 0,
+        });
         newDetected++;
       }
       return res.json({ scanned: messages.length, newDetected });

@@ -44,6 +44,7 @@ const parsedEmailSchema = new Schema(
     detectedService: { type: String, default: null },
     detectedAmount: { type: Number, default: null },
     detectedCycle: { type: String, default: null },
+    detectedCurrency: { type: String, default: null },
     imported: { type: Number, default: 0 },
   },
   toJsonOpts
@@ -84,7 +85,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         userId,
         name: email.detectedService || "Unknown Service",
         amount: email.detectedAmount || 0,
-        currency: "USD",
+        currency: email.detectedCurrency || "USD",
         billingCycle: email.detectedCycle || "monthly",
         category: "software",
         nextPaymentDate: nextDate,
