@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import mongoose, { Schema } from "mongoose";
+import { verifyAuth } from "../lib/auth";
 
 const MONGODB_URI = process.env.MONGODB_URI || "";
 let cached = (global as any).mongoose;
@@ -24,6 +25,7 @@ const parsedEmailSchema = new Schema(
 const ParsedEmail = mongoose.models.ParsedEmail || mongoose.model("ParsedEmail", parsedEmailSchema);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (!verifyAuth(req)) return res.status(401).json({ message: "Unauthorized" });
   try {
     await connectDB();
     if (req.method === "GET") {

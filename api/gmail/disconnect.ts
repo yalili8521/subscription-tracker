@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import mongoose, { Schema } from "mongoose";
+import { verifyAuth } from "../lib/auth";
 
 const MONGODB_URI = process.env.MONGODB_URI || "";
 let cached = (global as any).mongoose;
@@ -21,6 +22,7 @@ const googleTokenSchema = new Schema({
 const GoogleToken = mongoose.models.GoogleToken || mongoose.model("GoogleToken", googleTokenSchema);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (!verifyAuth(req)) return res.status(401).json({ message: "Unauthorized" });
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ message: "Method not allowed" });

@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import mongoose, { Schema } from "mongoose";
+import { verifyAuth } from "../lib/auth";
 
 const MONGODB_URI = process.env.MONGODB_URI || "";
 
@@ -46,6 +47,7 @@ const subscriptionSchema = new Schema(
 const Subscription = mongoose.models.Subscription || mongoose.model("Subscription", subscriptionSchema);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (!verifyAuth(req)) return res.status(401).json({ message: "Unauthorized" });
   try {
     await connectDB();
 

@@ -13,6 +13,7 @@ import {
   Repeat,
   Menu,
   X,
+  LogOut,
 } from "lucide-react";
 
 const navItems = [
@@ -107,7 +108,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="p-3 border-t border-sidebar-border">
+        <div className="p-3 border-t border-sidebar-border flex items-center gap-1">
           <Button
             size="icon"
             variant="ghost"
@@ -120,6 +121,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             ) : (
               <Moon className="w-4 h-4" />
             )}
+          </Button>
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={async () => {
+              await fetch("/api/auth/logout", { method: "POST" });
+              window.location.reload();
+            }}
+            data-testid="logout-btn"
+            className="w-8 h-8 text-muted-foreground"
+            title="Sign out"
+          >
+            <LogOut className="w-4 h-4" />
           </Button>
         </div>
 
