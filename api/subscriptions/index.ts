@@ -1,6 +1,26 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import mongoose, { Schema } from "mongoose";
-import { verifyAuth } from "../lib/auth";
+import crypto from "crypto";
+
+const TOKEN_SECRET = process.env.SESSION_SECRET || process.env.APP_PASSWORD || "fallback-secret";
+interface AuthUser { googleId: string; email: string; name: string; picture: string; }
+function verifyAuth(req: VercelRequest): AuthUser | null {
+  const cookie = req.headers.cookie || "";
+  const match = cookie.match(/auth_token=([^;]+)/);
+  if (!match) return null;
+  const token = match[1], dotIndex = token.lastIndexOf(".");
+  if (dotIndex === -1) return null;
+  const payload = token.substring(0, dotIndex), signature = token.substring(dotIndex + 1);
+  let decoded: string;
+  try { decoded = Buffer.from(payload, "base64").toString(); } catch { return null; }
+  const expected = crypto.createHmac("sha256", TOKEN_SECRET).update(decoded).digest("hex");
+  if (signature !== expected) return null;
+  try {
+    const data = JSON.parse(decoded);
+    if (Date.now() - data.ts > 30 * 24 * 60 * 60 * 1000 || !data.googleId) return null;
+    return { googleId: data.googleId, email: data.email || "", name: data.name || "", picture: data.picture || "" };
+  } catch { return null; }
+}
 
 const MONGODB_URI = process.env.MONGODB_URI || "";
 
