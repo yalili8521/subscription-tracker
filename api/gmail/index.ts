@@ -1,7 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import mongoose, { Schema } from "mongoose";
 import crypto from "crypto";
-import Anthropic from "@anthropic-ai/sdk";
 
 const TOKEN_SECRET = process.env.SESSION_SECRET || process.env.APP_PASSWORD || "fallback-secret";
 interface AuthUser { googleId: string; email: string; name: string; picture: string; }
@@ -86,21 +85,14 @@ interface EmailAnalysis {
   billingCycle: string | null;
 }
 
+const DEFAULT_ANALYSIS: EmailAnalysis = { isSubscription: false, serviceName: null, amount: null, currency: null, billingCycle: null };
+
 async function analyzeEmailWithClaude(subject: string, sender: string, bodyText: string): Promise<EmailAnalysis> {
   const apiKey = process.env.ANTHROPIC_API_KEY;
-  if (!apiKey) {
-    return { isSubscription: false, serviceName: null, amount: null, currency: null, billingCycle: null };
-  }
+  if (!apiKey) return DEFAULT_ANALYSIS;
 
-  const client = new Anthropic({ apiKey });
   const truncatedBody = bodyText.substring(0, 4000);
-
-  const response = await client.messages.create({
-    model: "claude-haiku-4-5-20251001",
-    max_tokens: 300,
-    messages: [{
-      role: "user",
-      content: `Analyze this email and determine if it's a subscription/recurring payment receipt. Extract the details.
+  const prompt = `Analyze this email and determine if it's a subscription/recurring payment receipt. Extract the details.
 
 From: ${sender}
 Subject: ${subject}
@@ -108,13 +100,7 @@ Body:
 ${truncatedBody}
 
 Respond in JSON only, no other text:
-{
-  "isSubscription": true/false,
-  "serviceName": "exact service name" or null,
-  "amount": number or null,
-  "currency": "USD"/"EUR"/etc or null,
-  "billingCycle": "monthly"/"yearly"/"weekly"/"quarterly" or null
-}
+{"isSubscription": true/false, "serviceName": "exact service name" or null, "amount": number or null, "currency": "USD"/"EUR"/etc or null, "billingCycle": "monthly"/"yearly"/"weekly"/"quarterly" or null}
 
 Rules:
 - isSubscription: true if this is a receipt, invoice, or confirmation for a recurring subscription or membership charge
@@ -122,14 +108,32 @@ Rules:
 - amount: the exact amount charged, as a number (no currency symbol). If multiple amounts, use the total charged
 - currency: the 3-letter currency code
 - billingCycle: only if explicitly stated in the email. null if not mentioned
-- If this is NOT a subscription email (e.g. marketing, one-time purchase, shipping notification), set isSubscription to false and all other fields to null`
-    }],
-  });
+- If this is NOT a subscription email (e.g. marketing, one-time purchase, shipping notification), set isSubscription to false and all other fields to null`;
 
   try {
-    const text = response.content[0].type === "text" ? response.content[0].text : "";
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-api-key": apiKey,
+        "anthropic-version": "2023-06-01",
+      },
+      body: JSON.stringify({
+        model: "claude-haiku-4-5-20251001",
+        max_tokens: 300,
+        messages: [{ role: "user", content: prompt }],
+      }),
+    });
+
+    if (!response.ok) {
+      console.error("Claude API error:", response.status, await response.text());
+      return DEFAULT_ANALYSIS;
+    }
+
+    const data = await response.json();
+    const text = data.content?.[0]?.text || "";
     const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) return { isSubscription: false, serviceName: null, amount: null, currency: null, billingCycle: null };
+    if (!jsonMatch) return DEFAULT_ANALYSIS;
     const parsed = JSON.parse(jsonMatch[0]);
     return {
       isSubscription: !!parsed.isSubscription,
@@ -138,8 +142,9 @@ Rules:
       currency: parsed.currency || null,
       billingCycle: parsed.billingCycle || null,
     };
-  } catch {
-    return { isSubscription: false, serviceName: null, amount: null, currency: null, billingCycle: null };
+  } catch (err) {
+    console.error("Claude analysis error:", err);
+    return DEFAULT_ANALYSIS;
   }
 }
 
