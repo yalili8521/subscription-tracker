@@ -67,6 +67,20 @@ const subscriptionSchema = new Schema(
 
 const Subscription = mongoose.models.Subscription || mongoose.model("Subscription", subscriptionSchema);
 
+const parsedEmailSchema = new Schema({
+  userId: { type: String, required: true, index: true },
+  gmailMessageId: { type: String, default: null },
+  subject: { type: String, required: true },
+  sender: { type: String, required: true },
+  date: { type: String, required: true },
+  detectedService: { type: String, default: null },
+  detectedAmount: { type: Number, default: null },
+  detectedCycle: { type: String, default: null },
+  detectedCurrency: { type: String, default: null },
+  imported: { type: Number, default: 0 },
+});
+const ParsedEmail = mongoose.models.ParsedEmail || mongoose.model("ParsedEmail", parsedEmailSchema);
+
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const user = verifyAuth(req);
   if (!user) return res.status(401).json({ message: "Unauthorized" });
@@ -104,6 +118,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (req.method === "DELETE") {
         const sub = await Subscription.findOneAndDelete({ _id: id, userId });
         if (!sub) return res.status(404).json({ message: "Not found" });
+        // If this was imported from email, reset the email's imported flag so it can be re-imported
+        if (sub.source === "email" && sub.notes) {
+          const subjectMatch = sub.notes.match(/^Imported from email: (.+)$/);
+          if (subjectMatch) {
+            await ParsedEmail.updateMany({ userId, subject: subjectMatch[1], imported: 1 }, { imported: 0 });
+          }
+        }
         return res.json({ success: true });
       }
       res.setHeader("Allow", "GET, PATCH, DELETE");
