@@ -7,7 +7,6 @@ import { useState, useEffect } from "react";
 import { useUser } from "@/App";
 import {
   LayoutDashboard,
-  CalendarDays,
   Mail,
   Sun,
   Moon,
@@ -19,7 +18,6 @@ import {
 
 const navItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/emails", label: "Email Parser", icon: Mail },
 ];
 

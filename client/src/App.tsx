@@ -6,7 +6,6 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/dashboard";
-import CalendarPage from "@/pages/calendar";
 import EmailsPage from "@/pages/emails";
 import LoginPage from "@/pages/login";
 import { AppShell } from "@/components/app-shell";
@@ -30,7 +29,6 @@ function AppRouter() {
     <AppShell>
       <Switch>
         <Route path="/" component={Dashboard} />
-        <Route path="/calendar" component={CalendarPage} />
         <Route path="/emails" component={EmailsPage} />
         <Route component={NotFound} />
       </Switch>

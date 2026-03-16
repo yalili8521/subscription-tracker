@@ -244,108 +244,10 @@ export default function Dashboard() {
         </Card>
       </div>
 
-      {/* Subscription list */}
-      <div>
-        <h2 className="text-sm font-medium text-muted-foreground mb-3">
-          All subscriptions
-        </h2>
-        <div className="space-y-2">
-          {subscriptions?.length === 0 && (
-            <Card>
-              <CardContent className="p-8 text-center">
-                <CreditCard className="w-10 h-10 mx-auto text-muted-foreground/40 mb-3" />
-                <p className="text-sm font-medium">No subscriptions yet</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Add your first subscription to start tracking
-                </p>
-                <Button
-                  size="sm"
-                  className="mt-4"
-                  onClick={() => setSheetOpen(true)}
->
-                  <Plus className="w-3.5 h-3.5 mr-1" />
-                  Add subscription
-                </Button>
-              </CardContent>
-            </Card>
-          )}
-
-          {subscriptions?.map((sub) => {
-            const IconComponent = iconMap[sub.icon] || CreditCardIcon;
-            const categoryClass =
-              categoryColors[sub.category] || "bg-muted text-muted-foreground";
-
-            return (
-              <Card key={sub.id} data-testid={`subscription-card-${sub.id}`}>
-                <CardContent className="p-3 flex items-center gap-3">
-                  <div
-                    className="w-9 h-9 rounded-md flex items-center justify-center shrink-0"
-                    style={{ backgroundColor: sub.color + "1A" }}
-                  >
-                    <IconComponent
-                      className="w-4 h-4"
-                      style={{ color: sub.color }}
-                    />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-medium truncate">{sub.name}</p>
-                      {sub.status === "paused" && (
-                        <Badge variant="secondary" className="text-xs">
-                          Paused
-                        </Badge>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 mt-0.5">
-                      <span className={`text-xs px-1.5 py-0.5 rounded ${categoryClass}`}>
-                        {sub.category}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {sub.billingCycle}
-                      </span>
-                    </div>
-                  </div>
-                  <div className="text-right shrink-0">
-                    <p className="text-sm font-semibold tabular-nums">
-                      ${sub.amount.toFixed(2)}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {format(parseISO(sub.nextPaymentDate), "MMM d")}
-                    </p>
-                  </div>
-                  <div className="flex items-center shrink-0">
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => setEditingSub(sub)}
-                      data-testid={`edit-subscription-${sub.id}`}
-                      className="text-muted-foreground"
-                    >
-                      <Pencil className="w-3.5 h-3.5" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      onClick={() => deleteMutation.mutate(sub.id)}
-                      data-testid={`delete-subscription-${sub.id}`}
-                      className="text-muted-foreground"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Payment Calendar */}
-      <div>
-        <h2 className="text-sm font-medium text-muted-foreground mb-3">
-          Payment calendar
-        </h2>
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_260px] gap-4">
+      {/* Calendar + Subscription list side by side */}
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_1fr] gap-6">
+        {/* Payment Calendar */}
+        <div className="space-y-4">
           <Card>
             <CardContent className="p-4">
               <div className="flex items-center justify-between mb-4">
@@ -396,36 +298,124 @@ export default function Dashboard() {
             </CardContent>
           </Card>
 
-          <div className="space-y-4">
-            {selectedDate && selectedSubs.length > 0 ? (
-              <Card>
-                <CardContent className="p-4">
-                  <p className="text-xs text-muted-foreground mb-3">{format(parseISO(selectedDate), "EEEE, MMMM d")}</p>
-                  <div className="space-y-3">
-                    {selectedSubs.map((sub) => (
-                      <div key={sub.id} className="flex items-center gap-2.5">
-                        <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: sub.color }} />
-                        <div className="flex-1 min-w-0">
-                          <p className="text-sm font-medium truncate">{sub.name}</p>
-                          <p className="text-xs text-muted-foreground">{sub.billingCycle}</p>
-                        </div>
-                        <p className="text-sm font-semibold tabular-nums shrink-0">${sub.amount.toFixed(2)}</p>
+          {selectedDate && selectedSubs.length > 0 && (
+            <Card>
+              <CardContent className="p-4">
+                <p className="text-xs text-muted-foreground mb-3">{format(parseISO(selectedDate), "EEEE, MMMM d")}</p>
+                <div className="space-y-3">
+                  {selectedSubs.map((sub) => (
+                    <div key={sub.id} className="flex items-center gap-2.5">
+                      <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: sub.color }} />
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate">{sub.name}</p>
+                        <p className="text-xs text-muted-foreground">{sub.billingCycle}</p>
                       </div>
-                    ))}
-                    <div className="pt-2 border-t border-border flex justify-between items-center">
-                      <p className="text-xs text-muted-foreground">Total</p>
-                      <p className="text-sm font-semibold tabular-nums">${selectedSubs.reduce((sum, s) => sum + s.amount, 0).toFixed(2)}</p>
+                      <p className="text-sm font-semibold tabular-nums shrink-0">${sub.amount.toFixed(2)}</p>
                     </div>
+                  ))}
+                  <div className="pt-2 border-t border-border flex justify-between items-center">
+                    <p className="text-xs text-muted-foreground">Total</p>
+                    <p className="text-sm font-semibold tabular-nums">${selectedSubs.reduce((sum, s) => sum + s.amount, 0).toFixed(2)}</p>
                   </div>
-                </CardContent>
-              </Card>
-            ) : (
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+
+        {/* Subscription list */}
+        <div>
+          <h2 className="text-sm font-medium text-muted-foreground mb-3">
+            All subscriptions
+          </h2>
+          <div className="space-y-2">
+            {subscriptions?.length === 0 && (
               <Card>
-                <CardContent className="p-4">
-                  <p className="text-xs text-muted-foreground">Select a date to see payments</p>
+                <CardContent className="p-8 text-center">
+                  <CreditCard className="w-10 h-10 mx-auto text-muted-foreground/40 mb-3" />
+                  <p className="text-sm font-medium">No subscriptions yet</p>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Add your first subscription to start tracking
+                  </p>
+                  <Button
+                    size="sm"
+                    className="mt-4"
+                    onClick={() => setSheetOpen(true)}
+                  >
+                    <Plus className="w-3.5 h-3.5 mr-1" />
+                    Add subscription
+                  </Button>
                 </CardContent>
               </Card>
             )}
+
+            {subscriptions?.map((sub) => {
+              const IconComponent = iconMap[sub.icon] || CreditCardIcon;
+              const categoryClass =
+                categoryColors[sub.category] || "bg-muted text-muted-foreground";
+
+              return (
+                <Card key={sub.id} data-testid={`subscription-card-${sub.id}`}>
+                  <CardContent className="p-3 flex items-center gap-3">
+                    <div
+                      className="w-9 h-9 rounded-md flex items-center justify-center shrink-0"
+                      style={{ backgroundColor: sub.color + "1A" }}
+                    >
+                      <IconComponent
+                        className="w-4 h-4"
+                        style={{ color: sub.color }}
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-medium truncate">{sub.name}</p>
+                        {sub.status === "paused" && (
+                          <Badge variant="secondary" className="text-xs">
+                            Paused
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2 mt-0.5">
+                        <span className={`text-xs px-1.5 py-0.5 rounded ${categoryClass}`}>
+                          {sub.category}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {sub.billingCycle}
+                        </span>
+                      </div>
+                    </div>
+                    <div className="text-right shrink-0">
+                      <p className="text-sm font-semibold tabular-nums">
+                        ${sub.amount.toFixed(2)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {format(parseISO(sub.nextPaymentDate), "MMM d")}
+                      </p>
+                    </div>
+                    <div className="flex items-center shrink-0">
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => setEditingSub(sub)}
+                        data-testid={`edit-subscription-${sub.id}`}
+                        className="text-muted-foreground"
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </Button>
+                      <Button
+                        size="icon"
+                        variant="ghost"
+                        onClick={() => deleteMutation.mutate(sub.id)}
+                        data-testid={`delete-subscription-${sub.id}`}
+                        className="text-muted-foreground"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         </div>
       </div>
