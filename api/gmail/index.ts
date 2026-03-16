@@ -119,7 +119,7 @@ Rules:
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: "claude-haiku-4-5-20251001",
+        model: "claude-3-5-haiku-20241022",
         max_tokens: 300,
         messages: [{ role: "user", content: prompt }],
       }),
@@ -281,6 +281,10 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       let newDetected = 0;
+      let apiErrors = 0;
+      let skippedExisting = 0;
+      const debugSamples: string[] = [];
+
       for (const msg of messages) {
         const headers = msg.payload?.headers || [];
         const subject = headers.find((h: any) => h.name === "Subject")?.value || "";
@@ -289,13 +293,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         let date: string;
         try { date = new Date(dateStr).toISOString().split("T")[0]; } catch { date = new Date().toISOString().split("T")[0]; }
         const existing = await ParsedEmail.findOne({ subject, date, userId });
-        if (existing) continue;
+        if (existing) { skippedExisting++; continue; }
 
         const bodyText = extractBodyText(msg.payload);
         const analysis = await analyzeEmailWithClaude(subject, sender, bodyText);
 
-        // Only save emails that Claude identifies as subscription receipts
-        if (!analysis.isSubscription) continue;
+        // Collect debug info for first few emails
+        if (debugSamples.length < 3) {
+          debugSamples.push(`"${subject.substring(0, 60)}" → isSubscription=${analysis.isSubscription}, service=${analysis.serviceName}, amount=${analysis.amount}`);
+        }
+
+        if (!analysis.isSubscription) {
+          if (!process.env.ANTHROPIC_API_KEY) apiErrors++;
+          continue;
+        }
 
         await ParsedEmail.create({
           userId, gmailMessageId: msg.id || null, subject, sender, date,
@@ -307,7 +318,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         });
         newDetected++;
       }
-      return res.json({ scanned: messages.length, newDetected });
+      return res.json({
+        scanned: messages.length, newDetected, skippedExisting,
+        hasApiKey: !!process.env.ANTHROPIC_API_KEY,
+        debug: debugSamples,
+      });
     } catch (err: any) { return res.status(500).json({ error: err.message }); }
   }
 
