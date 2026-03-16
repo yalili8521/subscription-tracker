@@ -1,23 +1,13 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
+import { connectDB } from "./_lib/db";
+import { Subscription } from "./_lib/models";
 
 export default async function handler(_req: VercelRequest, res: VercelResponse) {
-  const hasUri = !!process.env.MONGODB_URI;
-  const uriPrefix = process.env.MONGODB_URI ? process.env.MONGODB_URI.substring(0, 20) + "..." : "NOT SET";
-
   try {
-    const mongoose = await import("mongoose");
-    return res.json({
-      status: "ok",
-      hasUri,
-      uriPrefix,
-      mongooseVersion: mongoose.default.version
-    });
+    await connectDB();
+    const count = await Subscription.countDocuments();
+    return res.json({ status: "ok", count });
   } catch (err: any) {
-    return res.json({
-      status: "error",
-      hasUri,
-      uriPrefix,
-      error: err.message
-    });
+    return res.status(500).json({ status: "error", error: err.message, stack: err.stack });
   }
 }
