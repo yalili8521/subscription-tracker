@@ -38,6 +38,9 @@ const parsedEmailSchema = new Schema(
   {
     userId: { type: String, required: true, index: true },
     gmailMessageId: { type: String, default: null },
+    gmailThreadId: { type: String, default: null },
+    rfcMessageId: { type: String, default: null },
+    gmailAccount: { type: String, default: null },
     subject: { type: String, required: true },
     sender: { type: String, required: true },
     date: { type: String, required: true },
@@ -52,7 +55,7 @@ const parsedEmailSchema = new Schema(
 const ParsedEmail = mongoose.models.ParsedEmail || mongoose.model("ParsedEmail", parsedEmailSchema);
 
 const Subscription = mongoose.models.Subscription || mongoose.model("Subscription", new Schema(
-  { userId: { type: String, required: true, index: true }, name: { type: String, required: true }, amount: { type: Number, required: true }, currency: { type: String, default: "USD" }, billingCycle: { type: String, required: true }, category: { type: String, required: true }, nextPaymentDate: { type: String, required: true }, color: { type: String, default: "#01696F" }, icon: { type: String, default: "credit-card" }, status: { type: String, default: "active" }, notes: { type: String, default: null }, source: { type: String, default: "manual" }, sourceEmailId: { type: String, default: null } },
+  { userId: { type: String, required: true, index: true }, name: { type: String, required: true }, amount: { type: Number, required: true }, currency: { type: String, default: "USD" }, billingCycle: { type: String, required: true }, category: { type: String, required: true }, nextPaymentDate: { type: String, required: true }, color: { type: String, default: "#01696F" }, icon: { type: String, default: "credit-card" }, status: { type: String, default: "active" }, notes: { type: String, default: null }, source: { type: String, default: "manual" }, sourceEmailId: { type: String, default: null }, sourceEmailUrl: { type: String, default: null } },
   toJsonOpts
 ));
 
@@ -93,6 +96,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const nextDate = new Date(new Date(email.date).getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
+      // Build Gmail URL for the source email
+      const acct = email.gmailAccount ? `u/${email.gmailAccount}/` : "";
+      const eid = email.gmailThreadId || email.gmailMessageId;
+      const gmailUrl = eid ? `https://mail.google.com/mail/${acct}#all/${eid}` : null;
+
       const sub = await Subscription.create({
         userId,
         name: email.detectedService || "Unknown Service",
@@ -107,6 +115,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         notes: `Imported from email: ${email.subject}`,
         source: "email",
         sourceEmailId: id,
+        sourceEmailUrl: gmailUrl,
       });
 
       await ParsedEmail.findOneAndUpdate({ _id: id, userId }, { imported: 1 });

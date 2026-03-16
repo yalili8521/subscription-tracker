@@ -393,6 +393,13 @@ export default function Dashboard() {
                       </p>
                     </div>
                     <div className="flex items-center shrink-0">
+                      {sub.sourceEmailUrl && (
+                        <a href={sub.sourceEmailUrl} target="_blank" rel="noopener noreferrer">
+                          <Button size="icon" variant="ghost" className="text-muted-foreground" title="View source email">
+                            <MailIcon className="w-3.5 h-3.5" />
+                          </Button>
+                        </a>
+                      )}
                       <Button
                         size="icon"
                         variant="ghost"

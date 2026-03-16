@@ -23,6 +23,7 @@ export interface Subscription {
   status: string;
   notes: string | null;
   source: string;
+  sourceEmailUrl: string | null;
 }
 
 export const insertSubscriptionSchema = z.object({
@@ -48,6 +49,7 @@ export interface ParsedEmail {
   gmailMessageId: string | null;
   gmailThreadId: string | null;
   rfcMessageId: string | null;
+  gmailAccount: string | null;
   subject: string;
   sender: string;
   date: string;
@@ -62,6 +64,7 @@ export const insertParsedEmailSchema = z.object({
   gmailMessageId: z.string().nullable().default(null),
   gmailThreadId: z.string().nullable().default(null),
   rfcMessageId: z.string().nullable().default(null),
+  gmailAccount: z.string().nullable().default(null),
   subject: z.string(),
   sender: z.string(),
   date: z.string(),

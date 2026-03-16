@@ -270,11 +270,15 @@ export default function EmailsPage() {
                       />
                     )}
                     <a
-                      href={email.gmailThreadId ? `https://mail.google.com/mail/#all/${email.gmailThreadId}` : email.gmailMessageId ? `https://mail.google.com/mail/#all/${email.gmailMessageId}` : undefined}
+                      href={(() => {
+                        const acct = email.gmailAccount ? `u/${email.gmailAccount}/` : "";
+                        const id = email.gmailThreadId || email.gmailMessageId;
+                        return id ? `https://mail.google.com/mail/${acct}#all/${id}` : undefined;
+                      })()}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className={`flex items-center gap-3 flex-1 min-w-0 ${email.gmailMessageId ? "cursor-pointer" : ""}`}
-                      onClick={(e) => { if (!email.gmailMessageId) e.preventDefault(); }}
+                      className={`flex items-center gap-3 flex-1 min-w-0 ${email.gmailThreadId || email.gmailMessageId ? "cursor-pointer" : ""}`}
+                      onClick={(e) => { if (!email.gmailThreadId && !email.gmailMessageId) e.preventDefault(); }}
                     >
                       <div className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 ${isImported ? "bg-green-500/10" : "bg-chart-4/10"}`}>
                         {isImported ? (

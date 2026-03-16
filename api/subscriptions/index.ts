@@ -51,6 +51,7 @@ const subscriptionSchema = new Schema(
     notes: { type: String, default: null },
     source: { type: String, default: "manual" },
     sourceEmailId: { type: String, default: null },
+    sourceEmailUrl: { type: String, default: null },
   },
   {
     timestamps: false,
