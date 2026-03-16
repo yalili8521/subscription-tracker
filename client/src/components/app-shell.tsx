@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { PerplexityAttribution } from "@/components/PerplexityAttribution";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useState, useEffect } from "react";
+import { useUser } from "@/App";
 import {
   LayoutDashboard,
   CalendarDays,
@@ -27,6 +28,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { theme, toggleTheme } = useTheme();
   const isMobile = useIsMobile();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const user = useUser();
 
   // Close sidebar on navigation
   useEffect(() => {
@@ -108,33 +110,45 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
 
-        <div className="p-3 border-t border-sidebar-border flex items-center gap-1">
-          <Button
-            size="icon"
-            variant="ghost"
-            onClick={toggleTheme}
-            data-testid="theme-toggle"
-            className="w-8 h-8"
-          >
-            {theme === "dark" ? (
-              <Sun className="w-4 h-4" />
-            ) : (
-              <Moon className="w-4 h-4" />
-            )}
-          </Button>
-          <Button
-            size="icon"
-            variant="ghost"
-            onClick={async () => {
-              await fetch("/api/auth/logout", { method: "POST" });
-              window.location.reload();
-            }}
-            data-testid="logout-btn"
-            className="w-8 h-8 text-muted-foreground"
-            title="Sign out"
-          >
-            <LogOut className="w-4 h-4" />
-          </Button>
+        <div className="p-3 border-t border-sidebar-border">
+          {user && (
+            <div className="flex items-center gap-2 mb-2 px-1">
+              {user.picture ? (
+                <img src={user.picture} alt="" className="w-6 h-6 rounded-full shrink-0" referrerPolicy="no-referrer" />
+              ) : (
+                <div className="w-6 h-6 rounded-full bg-primary/20 shrink-0" />
+              )}
+              <span className="text-xs text-muted-foreground truncate">{user.email}</span>
+            </div>
+          )}
+          <div className="flex items-center gap-1">
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={toggleTheme}
+              data-testid="theme-toggle"
+              className="w-8 h-8"
+            >
+              {theme === "dark" ? (
+                <Sun className="w-4 h-4" />
+              ) : (
+                <Moon className="w-4 h-4" />
+              )}
+            </Button>
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={async () => {
+                await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+                window.location.reload();
+              }}
+              data-testid="logout-btn"
+              className="w-8 h-8 text-muted-foreground"
+              title="Sign out"
+            >
+              <LogOut className="w-4 h-4" />
+            </Button>
+          </div>
         </div>
 
         <PerplexityAttribution />

@@ -14,10 +14,14 @@ async function connectDB() {
 
 const parsedEmailSchema = new Schema(
   {
+    userId: { type: String, required: true, index: true },
     gmailMessageId: { type: String, default: null },
-    subject: { type: String, required: true }, sender: { type: String, required: true },
-    date: { type: String, required: true }, detectedService: { type: String, default: null },
-    detectedAmount: { type: Number, default: null }, detectedCycle: { type: String, default: null },
+    subject: { type: String, required: true },
+    sender: { type: String, required: true },
+    date: { type: String, required: true },
+    detectedService: { type: String, default: null },
+    detectedAmount: { type: Number, default: null },
+    detectedCycle: { type: String, default: null },
     imported: { type: Number, default: 0 },
   },
   { timestamps: false, toJSON: { virtuals: true, transform: (_doc: any, ret: Record<string, any>) => { ret.id = ret._id.toString(); delete ret._id; delete ret.__v; return ret; } } }
@@ -25,11 +29,13 @@ const parsedEmailSchema = new Schema(
 const ParsedEmail = mongoose.models.ParsedEmail || mongoose.model("ParsedEmail", parsedEmailSchema);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (!verifyAuth(req)) return res.status(401).json({ message: "Unauthorized" });
+  const user = verifyAuth(req);
+  if (!user) return res.status(401).json({ message: "Unauthorized" });
+
   try {
     await connectDB();
     if (req.method === "GET") {
-      const emails = await ParsedEmail.find().sort({ _id: 1 });
+      const emails = await ParsedEmail.find({ userId: user.googleId }).sort({ _id: 1 });
       return res.json(emails.map((e) => e.toJSON()));
     }
     res.setHeader("Allow", "GET");

@@ -11,8 +11,19 @@ import EmailsPage from "@/pages/emails";
 import LoginPage from "@/pages/login";
 import { AppShell } from "@/components/app-shell";
 import { ThemeProvider } from "@/components/theme-provider";
-import { useState, useEffect } from "react";
+import { useState, useEffect, createContext, useContext } from "react";
 import { Loader2 } from "lucide-react";
+
+interface UserInfo {
+  email: string;
+  name: string;
+  picture: string;
+}
+
+const UserContext = createContext<UserInfo | null>(null);
+export function useUser() {
+  return useContext(UserContext);
+}
 
 function AppRouter() {
   return (
@@ -29,11 +40,18 @@ function AppRouter() {
 
 function AuthGate({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<"loading" | "authenticated" | "unauthenticated">("loading");
+  const [user, setUser] = useState<UserInfo | null>(null);
 
   useEffect(() => {
-    fetch("/api/auth/check")
-      .then((res) => {
-        setStatus(res.ok ? "authenticated" : "unauthenticated");
+    fetch("/api/auth/check", { credentials: "include" })
+      .then(async (res) => {
+        if (res.ok) {
+          const data = await res.json();
+          setUser(data.user);
+          setStatus("authenticated");
+        } else {
+          setStatus("unauthenticated");
+        }
       })
       .catch(() => setStatus("unauthenticated"));
   }, []);
@@ -47,10 +65,17 @@ function AuthGate({ children }: { children: React.ReactNode }) {
   }
 
   if (status === "unauthenticated") {
-    return <LoginPage onSuccess={() => setStatus("authenticated")} />;
+    return (
+      <LoginPage
+        onSuccess={(u) => {
+          setUser(u);
+          setStatus("authenticated");
+        }}
+      />
+    );
   }
 
-  return <>{children}</>;
+  return <UserContext.Provider value={user}>{children}</UserContext.Provider>;
 }
 
 function App() {

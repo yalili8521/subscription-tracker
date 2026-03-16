@@ -18,6 +18,7 @@ async function connectDB() {
 
 const subscriptionSchema = new Schema(
   {
+    userId: { type: String, required: true, index: true },
     name: { type: String, required: true },
     amount: { type: Number, required: true },
     currency: { type: String, default: "USD" },
@@ -47,7 +48,10 @@ const subscriptionSchema = new Schema(
 const Subscription = mongoose.models.Subscription || mongoose.model("Subscription", subscriptionSchema);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (!verifyAuth(req)) return res.status(401).json({ message: "Unauthorized" });
+  const user = verifyAuth(req);
+  if (!user) return res.status(401).json({ message: "Unauthorized" });
+  const userId = user.googleId;
+
   try {
     await connectDB();
 
@@ -56,17 +60,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // Single subscription operations (when ?id= is provided)
     if (id) {
       if (req.method === "GET") {
-        const sub = await Subscription.findById(id);
+        const sub = await Subscription.findOne({ _id: id, userId });
         if (!sub) return res.status(404).json({ message: "Not found" });
         return res.json(sub.toJSON());
       }
       if (req.method === "PATCH") {
-        const sub = await Subscription.findByIdAndUpdate(id, req.body, { new: true });
+        const sub = await Subscription.findOneAndUpdate({ _id: id, userId }, req.body, { new: true });
         if (!sub) return res.status(404).json({ message: "Not found" });
         return res.json(sub.toJSON());
       }
       if (req.method === "DELETE") {
-        const sub = await Subscription.findByIdAndDelete(id);
+        const sub = await Subscription.findOneAndDelete({ _id: id, userId });
         if (!sub) return res.status(404).json({ message: "Not found" });
         return res.json({ success: true });
       }
@@ -76,7 +80,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // Collection operations (no id)
     if (req.method === "GET") {
-      const subs = await Subscription.find().sort({ _id: 1 });
+      const subs = await Subscription.find({ userId }).sort({ _id: 1 });
       return res.json(subs.map((s) => s.toJSON()));
     }
 
@@ -86,7 +90,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.status(400).json({ message: "Missing required fields" });
       }
       const sub = await Subscription.create({
-        name, amount, currency: currency || "USD", billingCycle, category,
+        userId, name, amount, currency: currency || "USD", billingCycle, category,
         nextPaymentDate, color: color || "#01696F", icon: icon || "credit-card",
         status: status || "active", notes: notes || null, source: source || "manual",
       });

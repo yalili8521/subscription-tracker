@@ -2,6 +2,7 @@ import mongoose, { Schema, Document } from "mongoose";
 
 // Subscription
 export interface ISubscription extends Document {
+  userId: string;
   name: string;
   amount: number;
   currency: string;
@@ -17,6 +18,7 @@ export interface ISubscription extends Document {
 
 const subscriptionSchema = new Schema<ISubscription>(
   {
+    userId: { type: String, required: true, index: true },
     name: { type: String, required: true },
     amount: { type: Number, required: true },
     currency: { type: String, default: "USD" },
@@ -45,6 +47,7 @@ const subscriptionSchema = new Schema<ISubscription>(
 
 // Parsed Email
 export interface IParsedEmail extends Document {
+  userId: string;
   gmailMessageId: string | null;
   subject: string;
   sender: string;
@@ -57,6 +60,7 @@ export interface IParsedEmail extends Document {
 
 const parsedEmailSchema = new Schema<IParsedEmail>(
   {
+    userId: { type: String, required: true, index: true },
     gmailMessageId: { type: String, default: null },
     subject: { type: String, required: true },
     sender: { type: String, required: true },

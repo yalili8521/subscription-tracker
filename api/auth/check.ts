@@ -7,8 +7,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ message: "Method not allowed" });
   }
 
-  if (verifyAuth(req)) {
-    return res.json({ authenticated: true });
+  const user = verifyAuth(req);
+  if (user) {
+    return res.json({
+      authenticated: true,
+      user: { email: user.email, name: user.name, picture: user.picture },
+    });
   }
 
   return res.status(401).json({ authenticated: false });

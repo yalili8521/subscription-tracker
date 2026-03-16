@@ -15,6 +15,7 @@ async function connectDB() {
 // --- Models ---
 
 const googleTokenSchema = new Schema({
+  userId: { type: String, required: true, unique: true },
   accessToken: { type: String, required: true },
   refreshToken: { type: String, required: true },
   expiresAt: { type: Number, required: true },
@@ -38,6 +39,7 @@ const toJsonOpts = {
 
 const parsedEmailSchema = new Schema(
   {
+    userId: { type: String, required: true, index: true },
     gmailMessageId: { type: String, default: null },
     subject: { type: String, required: true },
     sender: { type: String, required: true },
@@ -102,7 +104,6 @@ function detectService(sender: string, subject: string): string | null {
     if (senderLower.includes(domain)) return name;
   }
 
-  // Try to extract from subject
   const subjectPatterns = [
     /your (\w[\w\s]*?) (?:subscription|membership|plan|receipt)/i,
     /(?:receipt|invoice|payment) (?:for|from) (\w[\w\s]*?)(?:\s|$|\.)/i,
@@ -113,7 +114,6 @@ function detectService(sender: string, subject: string): string | null {
     if (match) return match[1].trim();
   }
 
-  // Extract sender name from email display name or domain
   const nameMatch = sender.match(/^"?([^"<]+)"?\s*</);
   if (nameMatch) return nameMatch[1].trim();
 
@@ -149,20 +149,19 @@ function detectCycle(subject: string): string | null {
   if (/yearly|annual|per year|\/yr\b/.test(lower)) return "yearly";
   if (/weekly|per week/.test(lower)) return "weekly";
   if (/quarterly/.test(lower)) return "quarterly";
-  return "monthly"; // default assumption for subscriptions
+  return "monthly";
 }
 
 // --- Token refresh helper ---
 
-async function getValidAccessToken(): Promise<string> {
-  const token = await GoogleToken.findOne();
+async function getValidAccessToken(userId: string): Promise<string> {
+  const token = await GoogleToken.findOne({ userId });
   if (!token) throw new Error("Gmail not connected");
 
   if (token.expiresAt > Date.now() + 60000) {
     return token.accessToken;
   }
 
-  // Refresh the access token
   const refreshRes = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -189,17 +188,20 @@ async function getValidAccessToken(): Promise<string> {
 // --- Handler ---
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (!verifyAuth(req)) return res.status(401).json({ message: "Unauthorized" });
+  const user = verifyAuth(req);
+  if (!user) return res.status(401).json({ message: "Unauthorized" });
+
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ message: "Method not allowed" });
   }
 
+  const userId = user.googleId;
+
   try {
     await connectDB();
-    const accessToken = await getValidAccessToken();
+    const accessToken = await getValidAccessToken(userId);
 
-    // Search Gmail for subscription-related emails
     const query = encodeURIComponent(
       'subject:(receipt OR invoice OR payment OR billing OR subscription OR "payment confirmation" OR renewal OR charged) newer_than:90d'
     );
@@ -221,7 +223,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.json({ scanned: 0, newDetected: 0 });
     }
 
-    // Fetch message metadata in parallel batches
     const batchSize = 10;
     const messages: any[] = [];
     for (let i = 0; i < messageIds.length; i += batchSize) {
@@ -237,7 +238,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       messages.push(...results.filter(Boolean));
     }
 
-    // Parse and deduplicate
     let newDetected = 0;
     for (const msg of messages) {
       const headers = msg.payload?.headers || [];
@@ -245,7 +245,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const sender = headers.find((h: any) => h.name === "From")?.value || "";
       const dateStr = headers.find((h: any) => h.name === "Date")?.value || "";
 
-      // Parse date to YYYY-MM-DD
       let date: string;
       try {
         date = new Date(dateStr).toISOString().split("T")[0];
@@ -253,8 +252,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         date = new Date().toISOString().split("T")[0];
       }
 
-      // Check for duplicate
-      const existing = await ParsedEmail.findOne({ subject, date });
+      const existing = await ParsedEmail.findOne({ subject, date, userId });
       if (existing) continue;
 
       const detectedService = detectService(sender, subject);
@@ -262,6 +260,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const detectedCycle = detectCycle(subject);
 
       await ParsedEmail.create({
+        userId,
         gmailMessageId: msg.id || null,
         subject,
         sender,

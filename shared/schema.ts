@@ -1,8 +1,17 @@
 import { z } from "zod";
 
+// Auth types
+export interface AuthUser {
+  googleId: string;
+  email: string;
+  name: string;
+  picture: string;
+}
+
 // Subscription types
 export interface Subscription {
   id: string;
+  userId: string;
   name: string;
   amount: number;
   currency: string;
@@ -35,6 +44,7 @@ export type InsertSubscription = z.infer<typeof insertSubscriptionSchema>;
 // Parsed Email types
 export interface ParsedEmail {
   id: string;
+  userId: string;
   gmailMessageId: string | null;
   subject: string;
   sender: string;

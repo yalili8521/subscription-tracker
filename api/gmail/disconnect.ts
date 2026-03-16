@@ -13,6 +13,7 @@ async function connectDB() {
 }
 
 const googleTokenSchema = new Schema({
+  userId: { type: String, required: true, unique: true },
   accessToken: { type: String, required: true },
   refreshToken: { type: String, required: true },
   expiresAt: { type: Number, required: true },
@@ -22,7 +23,9 @@ const googleTokenSchema = new Schema({
 const GoogleToken = mongoose.models.GoogleToken || mongoose.model("GoogleToken", googleTokenSchema);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (!verifyAuth(req)) return res.status(401).json({ message: "Unauthorized" });
+  const user = verifyAuth(req);
+  if (!user) return res.status(401).json({ message: "Unauthorized" });
+
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return res.status(405).json({ message: "Method not allowed" });
@@ -30,10 +33,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     await connectDB();
-    const token = await GoogleToken.findOne();
+    const token = await GoogleToken.findOne({ userId: user.googleId });
 
     if (token) {
-      // Revoke the token with Google
       try {
         await fetch(`https://oauth2.googleapis.com/revoke?token=${token.accessToken}`, {
           method: "POST",
@@ -41,7 +43,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       } catch {
         // Revocation failure is non-critical
       }
-      await GoogleToken.deleteMany({});
+      await GoogleToken.deleteMany({ userId: user.googleId });
     }
 
     return res.json({ success: true });

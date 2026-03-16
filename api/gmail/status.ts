@@ -13,6 +13,7 @@ async function connectDB() {
 }
 
 const googleTokenSchema = new Schema({
+  userId: { type: String, required: true, unique: true },
   accessToken: { type: String, required: true },
   refreshToken: { type: String, required: true },
   expiresAt: { type: Number, required: true },
@@ -21,11 +22,13 @@ const googleTokenSchema = new Schema({
 
 const GoogleToken = mongoose.models.GoogleToken || mongoose.model("GoogleToken", googleTokenSchema);
 
-export default async function handler(_req: VercelRequest, res: VercelResponse) {
-  if (!verifyAuth(_req)) return res.status(401).json({ message: "Unauthorized" });
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const user = verifyAuth(req);
+  if (!user) return res.status(401).json({ message: "Unauthorized" });
+
   try {
     await connectDB();
-    const token = await GoogleToken.findOne();
+    const token = await GoogleToken.findOne({ userId: user.googleId });
     if (token) {
       return res.json({ connected: true, email: token.email });
     }

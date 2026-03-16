@@ -1,8 +1,10 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { verifyAuth } from "../lib/auth";
 
-export default async function handler(_req: VercelRequest, res: VercelResponse) {
-  if (!verifyAuth(_req)) return res.status(401).json({ message: "Unauthorized" });
+export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const user = verifyAuth(req);
+  if (!user) return res.status(401).json({ message: "Unauthorized" });
+
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const redirectUri = process.env.GOOGLE_REDIRECT_URI;
 

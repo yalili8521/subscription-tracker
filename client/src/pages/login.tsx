@@ -1,77 +1,106 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
-import { Lock, Loader2 } from "lucide-react";
+import { Repeat, Loader2 } from "lucide-react";
 
-export default function LoginPage({ onSuccess }: { onSuccess: () => void }) {
-  const [password, setPassword] = useState("");
+declare global {
+  interface Window {
+    google?: {
+      accounts: {
+        id: {
+          initialize: (config: any) => void;
+          renderButton: (element: HTMLElement, config: any) => void;
+        };
+      };
+    };
+  }
+}
+
+export default function LoginPage({ onSuccess }: { onSuccess: (user: { email: string; name: string; picture: string }) => void }) {
+  const buttonRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    setLoading(true);
+  useEffect(() => {
+    const clientId = import.meta.env.VITE_GOOGLE_CLIENT_ID;
 
-    try {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ password }),
+    function initGsi() {
+      if (!window.google || !buttonRef.current) return;
+
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        callback: async (response: { credential: string }) => {
+          setError("");
+          setLoading(true);
+          try {
+            const res = await fetch("/api/auth/login", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ credential: response.credential }),
+              credentials: "include",
+            });
+            if (res.ok) {
+              const data = await res.json();
+              onSuccess(data.user);
+            } else {
+              setError("Sign-in failed. Try again.");
+            }
+          } catch {
+            setError("Connection failed");
+          } finally {
+            setLoading(false);
+          }
+        },
       });
 
-      if (res.ok) {
-        onSuccess();
-      } else {
-        setError("Wrong password");
-        setPassword("");
-      }
-    } catch {
-      setError("Connection failed");
-    } finally {
-      setLoading(false);
+      window.google.accounts.id.renderButton(buttonRef.current, {
+        theme: "outline",
+        size: "large",
+        width: 300,
+        text: "signin_with",
+      });
     }
-  };
+
+    // GSI script may load before or after this component mounts
+    if (window.google) {
+      initGsi();
+    } else {
+      const interval = setInterval(() => {
+        if (window.google) {
+          clearInterval(interval);
+          initGsi();
+        }
+      }, 100);
+      return () => clearInterval(interval);
+    }
+  }, [onSuccess]);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <Card className="w-full max-w-sm">
         <CardContent className="p-6">
           <div className="flex flex-col items-center mb-6">
-            <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center mb-3">
-              <Lock className="w-5 h-5 text-primary" />
+            <div className="w-12 h-12 rounded-xl bg-primary flex items-center justify-center mb-3">
+              <Repeat className="w-6 h-6 text-primary-foreground" />
             </div>
-            <h1 className="text-lg font-semibold">Subscription Tracker</h1>
+            <h1 className="text-lg font-semibold">SubTracker</h1>
             <p className="text-sm text-muted-foreground mt-1">
-              Enter your password to continue
+              Sign in to manage your subscriptions
             </p>
           </div>
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <Input
-              type="password"
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoFocus
-              data-testid="login-password"
-            />
-            {error && (
-              <p className="text-sm text-destructive text-center">{error}</p>
-            )}
-            <Button
-              type="submit"
-              className="w-full"
-              disabled={loading || !password}
-              data-testid="login-btn"
-            >
-              {loading ? (
-                <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
-              ) : null}
-              {loading ? "Signing in..." : "Sign in"}
-            </Button>
-          </form>
+          {loading ? (
+            <div className="flex justify-center py-4">
+              <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+            </div>
+          ) : (
+            <div className="flex justify-center">
+              <div ref={buttonRef} />
+            </div>
+          )}
+
+          {error && (
+            <p className="text-sm text-destructive text-center mt-4">{error}</p>
+          )}
         </CardContent>
       </Card>
     </div>

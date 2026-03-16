@@ -1,14 +1,8 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import crypto from "crypto";
+import { OAuth2Client } from "google-auth-library";
+import { createSessionToken } from "../lib/auth";
 
-const APP_PASSWORD = process.env.APP_PASSWORD || "";
-const TOKEN_SECRET = process.env.APP_PASSWORD || "fallback-secret";
-
-function createToken(): string {
-  const payload = JSON.stringify({ ts: Date.now() });
-  const hmac = crypto.createHmac("sha256", TOKEN_SECRET).update(payload).digest("hex");
-  return Buffer.from(payload).toString("base64") + "." + hmac;
-}
+const GOOGLE_CLIENT_ID = process.env.GOOGLE_CLIENT_ID || "";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (req.method !== "POST") {
@@ -16,23 +10,41 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ message: "Method not allowed" });
   }
 
-  if (!APP_PASSWORD) {
-    return res.status(500).json({ message: "APP_PASSWORD not configured" });
+  const { credential } = req.body || {};
+  if (!credential) {
+    return res.status(400).json({ message: "Missing credential" });
   }
 
-  const { password } = req.body || {};
+  try {
+    const client = new OAuth2Client(GOOGLE_CLIENT_ID);
+    const ticket = await client.verifyIdToken({
+      idToken: credential,
+      audience: GOOGLE_CLIENT_ID,
+    });
 
-  if (!password || password !== APP_PASSWORD) {
-    return res.status(401).json({ message: "Invalid password" });
+    const payload = ticket.getPayload();
+    if (!payload || !payload.sub) {
+      return res.status(401).json({ message: "Invalid token" });
+    }
+
+    const user = {
+      googleId: payload.sub,
+      email: payload.email || "",
+      name: payload.name || "",
+      picture: payload.picture || "",
+    };
+
+    const token = createSessionToken(user);
+    const maxAge = 30 * 24 * 60 * 60; // 30 days
+
+    res.setHeader(
+      "Set-Cookie",
+      `auth_token=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}; Secure`
+    );
+
+    return res.json({ success: true, user: { email: user.email, name: user.name, picture: user.picture } });
+  } catch (err: any) {
+    console.error("Login error:", err.message);
+    return res.status(401).json({ message: "Authentication failed" });
   }
-
-  const token = createToken();
-  const maxAge = 30 * 24 * 60 * 60; // 30 days
-
-  res.setHeader(
-    "Set-Cookie",
-    `auth_token=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${maxAge}; Secure`
-  );
-
-  return res.json({ success: true });
 }

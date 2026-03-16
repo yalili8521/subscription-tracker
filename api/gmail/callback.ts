@@ -13,6 +13,7 @@ async function connectDB() {
 }
 
 const googleTokenSchema = new Schema({
+  userId: { type: String, required: true, unique: true },
   accessToken: { type: String, required: true },
   refreshToken: { type: String, required: true },
   expiresAt: { type: Number, required: true },
@@ -22,7 +23,9 @@ const googleTokenSchema = new Schema({
 const GoogleToken = mongoose.models.GoogleToken || mongoose.model("GoogleToken", googleTokenSchema);
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
-  if (!verifyAuth(req)) return res.redirect("/#/?gmail_error=unauthorized");
+  const user = verifyAuth(req);
+  if (!user) return res.redirect("/#/?gmail_error=unauthorized");
+
   const { code, error } = req.query;
 
   if (error || !code) {
@@ -30,7 +33,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   try {
-    // Exchange code for tokens
     const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -51,7 +53,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     const tokens = await tokenRes.json();
 
-    // Get user email
     const profileRes = await fetch("https://www.googleapis.com/gmail/v1/users/me/profile", {
       headers: { Authorization: `Bearer ${tokens.access_token}` },
     });
@@ -62,11 +63,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       email = profile.emailAddress;
     }
 
-    // Store tokens in MongoDB
     await connectDB();
     await GoogleToken.findOneAndUpdate(
-      {},
+      { userId: user.googleId },
       {
+        userId: user.googleId,
         accessToken: tokens.access_token,
         refreshToken: tokens.refresh_token,
         expiresAt: Date.now() + tokens.expires_in * 1000,
