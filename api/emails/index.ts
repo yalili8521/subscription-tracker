@@ -13,6 +13,7 @@ async function connectDB() {
 
 const parsedEmailSchema = new Schema(
   {
+    gmailMessageId: { type: String, default: null },
     subject: { type: String, required: true }, sender: { type: String, required: true },
     date: { type: String, required: true }, detectedService: { type: String, default: null },
     detectedAmount: { type: Number, default: null }, detectedCycle: { type: String, default: null },

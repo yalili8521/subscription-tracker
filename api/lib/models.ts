@@ -45,6 +45,7 @@ const subscriptionSchema = new Schema<ISubscription>(
 
 // Parsed Email
 export interface IParsedEmail extends Document {
+  gmailMessageId: string | null;
   subject: string;
   sender: string;
   date: string;
@@ -56,6 +57,7 @@ export interface IParsedEmail extends Document {
 
 const parsedEmailSchema = new Schema<IParsedEmail>(
   {
+    gmailMessageId: { type: String, default: null },
     subject: { type: String, required: true },
     sender: { type: String, required: true },
     date: { type: String, required: true },

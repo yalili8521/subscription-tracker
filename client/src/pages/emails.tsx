@@ -266,28 +266,36 @@ export default function EmailsPage() {
                     }}
                     className="shrink-0"
                   />
-                  <div className="w-9 h-9 rounded-md bg-chart-4/10 flex items-center justify-center shrink-0">
-                    <Mail className="w-4 h-4 text-chart-4" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">
-                      {email.detectedService || "Unknown"}
-                    </p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {email.subject}
-                    </p>
-                    <div className="flex items-center gap-2 mt-1">
-                      <span className="text-xs text-muted-foreground truncate max-w-[180px]">
-                        {email.sender}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        &middot;
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {email.date}
-                      </span>
+                  <a
+                    href={email.gmailMessageId ? `https://mail.google.com/mail/u/0/#inbox/${email.gmailMessageId}` : undefined}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`flex items-center gap-3 flex-1 min-w-0 ${email.gmailMessageId ? "cursor-pointer" : ""}`}
+                    onClick={(e) => { if (!email.gmailMessageId) e.preventDefault(); }}
+                  >
+                    <div className="w-9 h-9 rounded-md bg-chart-4/10 flex items-center justify-center shrink-0">
+                      <Mail className="w-4 h-4 text-chart-4" />
                     </div>
-                  </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate hover:underline">
+                        {email.detectedService || "Unknown"}
+                      </p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {email.subject}
+                      </p>
+                      <div className="flex items-center gap-2 mt-1">
+                        <span className="text-xs text-muted-foreground truncate max-w-[180px]">
+                          {email.sender}
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          &middot;
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          {email.date}
+                        </span>
+                      </div>
+                    </div>
+                  </a>
                   <div className="text-right shrink-0 flex items-center gap-3">
                     <div>
                       {email.detectedAmount != null && (
@@ -333,17 +341,25 @@ export default function EmailsPage() {
                 data-testid={`imported-email-${email.id}`}
               >
                 <CardContent className="p-3 flex items-center gap-3">
-                  <div className="w-9 h-9 rounded-md bg-muted flex items-center justify-center shrink-0">
-                    <CheckCircle2 className="w-4 h-4 text-muted-foreground" />
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">
-                      {email.detectedService || "Unknown"}
-                    </p>
-                    <p className="text-xs text-muted-foreground truncate">
-                      {email.subject}
-                    </p>
-                  </div>
+                  <a
+                    href={email.gmailMessageId ? `https://mail.google.com/mail/u/0/#inbox/${email.gmailMessageId}` : undefined}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`flex items-center gap-3 flex-1 min-w-0 ${email.gmailMessageId ? "cursor-pointer" : ""}`}
+                    onClick={(e) => { if (!email.gmailMessageId) e.preventDefault(); }}
+                  >
+                    <div className="w-9 h-9 rounded-md bg-muted flex items-center justify-center shrink-0">
+                      <CheckCircle2 className="w-4 h-4 text-muted-foreground" />
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium truncate hover:underline">
+                        {email.detectedService || "Unknown"}
+                      </p>
+                      <p className="text-xs text-muted-foreground truncate">
+                        {email.subject}
+                      </p>
+                    </div>
+                  </a>
                   <Badge variant="secondary" className="text-xs shrink-0">
                     Imported
                   </Badge>

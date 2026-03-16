@@ -35,6 +35,7 @@ export type InsertSubscription = z.infer<typeof insertSubscriptionSchema>;
 // Parsed Email types
 export interface ParsedEmail {
   id: string;
+  gmailMessageId: string | null;
   subject: string;
   sender: string;
   date: string;
@@ -45,6 +46,7 @@ export interface ParsedEmail {
 }
 
 export const insertParsedEmailSchema = z.object({
+  gmailMessageId: z.string().nullable().default(null),
   subject: z.string(),
   sender: z.string(),
   date: z.string(),

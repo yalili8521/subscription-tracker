@@ -37,6 +37,7 @@ const toJsonOpts = {
 
 const parsedEmailSchema = new Schema(
   {
+    gmailMessageId: { type: String, default: null },
     subject: { type: String, required: true },
     sender: { type: String, required: true },
     date: { type: String, required: true },
@@ -259,6 +260,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const detectedCycle = detectCycle(subject);
 
       await ParsedEmail.create({
+        gmailMessageId: msg.id || null,
         subject,
         sender,
         date,
