@@ -126,14 +126,14 @@ Rules:
     });
 
     if (!response.ok) {
-      console.error("Claude API error:", response.status, await response.text());
-      return DEFAULT_ANALYSIS;
+      const errText = await response.text();
+      return { ...DEFAULT_ANALYSIS, _error: `API ${response.status}: ${errText.substring(0, 200)}` } as any;
     }
 
     const data = await response.json();
     const text = data.content?.[0]?.text || "";
     const jsonMatch = text.match(/\{[\s\S]*\}/);
-    if (!jsonMatch) return DEFAULT_ANALYSIS;
+    if (!jsonMatch) return { ...DEFAULT_ANALYSIS, _error: `No JSON in response: ${text.substring(0, 200)}` } as any;
     const parsed = JSON.parse(jsonMatch[0]);
     return {
       isSubscription: !!parsed.isSubscription,
@@ -142,9 +142,8 @@ Rules:
       currency: parsed.currency || null,
       billingCycle: parsed.billingCycle || null,
     };
-  } catch (err) {
-    console.error("Claude analysis error:", err);
-    return DEFAULT_ANALYSIS;
+  } catch (err: any) {
+    return { ...DEFAULT_ANALYSIS, _error: `Exception: ${err.message}` } as any;
   }
 }
 
@@ -300,7 +299,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
         // Collect debug info for first few emails
         if (debugSamples.length < 3) {
-          debugSamples.push(`"${subject.substring(0, 60)}" → isSubscription=${analysis.isSubscription}, service=${analysis.serviceName}, amount=${analysis.amount}`);
+          const err = (analysis as any)._error;
+          debugSamples.push(`"${subject.substring(0, 60)}" → isSubscription=${analysis.isSubscription}, service=${analysis.serviceName}, amount=${analysis.amount}${err ? `, ERROR: ${err}` : ""}`);
         }
 
         if (!analysis.isSubscription) {
