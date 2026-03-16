@@ -91,24 +91,27 @@ async function analyzeEmailWithClaude(subject: string, sender: string, bodyText:
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return DEFAULT_ANALYSIS;
 
-  const truncatedBody = bodyText.substring(0, 4000);
-  const prompt = `Analyze this email and determine if it's a subscription/recurring payment receipt. Extract the details.
+  const truncatedBody = bodyText.substring(0, 6000);
+  const prompt = `You are analyzing an email to determine if it represents a charge or receipt for a subscription or recurring service. Read carefully.
 
+<email>
 From: ${sender}
 Subject: ${subject}
-Body:
+
 ${truncatedBody}
+</email>
 
-Respond in JSON only, no other text:
-{"isSubscription": true/false, "serviceName": "exact service name" or null, "amount": number or null, "currency": "USD"/"EUR"/etc or null, "billingCycle": "monthly"/"yearly"/"weekly"/"quarterly" or null}
+Respond with ONLY a JSON object, nothing else:
 
-Rules:
-- isSubscription: true if this is a receipt, invoice, or confirmation for a recurring subscription or membership charge
-- serviceName: the actual product/service name (e.g. "Netflix", "ChatGPT Plus", "iCloud+ 50GB"), not the company's billing department name
-- amount: the exact amount charged, as a number (no currency symbol). If multiple amounts, use the total charged
-- currency: the 3-letter currency code
-- billingCycle: only if explicitly stated in the email. null if not mentioned
-- If this is NOT a subscription email (e.g. marketing, one-time purchase, shipping notification), set isSubscription to false and all other fields to null`;
+{"isSubscription": boolean, "serviceName": string|null, "amount": number|null, "currency": string|null, "billingCycle": string|null}
+
+Guidelines:
+1. isSubscription = true ONLY if this email is a payment receipt, invoice, charge confirmation, or billing statement for a recurring/subscription service. This includes: streaming (Netflix, Spotify, YouTube Premium), cloud storage (iCloud, Google One, Dropbox), software subscriptions (Adobe, Microsoft 365, ChatGPT Plus), memberships, API usage charges, domain renewals, hosting, etc.
+2. isSubscription = false for: marketing/promotional emails, sale offers, free trial notifications with no charge, shipping confirmations, one-time purchases, account notifications, password resets, newsletters.
+3. serviceName: The consumer-facing product name. Examples: "Netflix", "ChatGPT Plus", "iCloud+ 50GB", "Spotify Premium", "Claude Pro". NOT the legal entity name like "Anthropic, PBC" — use the product name instead.
+4. amount: The exact dollar amount charged. Look for "Total", "Amount charged", "Payment of", etc. Use the final total, not subtotals or tax-only amounts. Return as a number (e.g. 19.99).
+5. currency: ISO 4217 code (e.g. "USD", "EUR", "GBP", "CAD"). Look for currency symbols ($, €, £) or explicit mentions.
+6. billingCycle: "monthly", "yearly", "weekly", or "quarterly" — ONLY if the email explicitly states the billing frequency. null if not mentioned.`;
 
   try {
     const response = await fetch("https://api.anthropic.com/v1/messages", {
@@ -119,8 +122,8 @@ Rules:
         "anthropic-version": "2023-06-01",
       },
       body: JSON.stringify({
-        model: "claude-3-haiku-20240307",
-        max_tokens: 300,
+        model: "claude-3-5-sonnet-20241022",
+        max_tokens: 200,
         messages: [{ role: "user", content: prompt }],
       }),
     });
