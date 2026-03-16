@@ -270,11 +270,7 @@ export default function EmailsPage() {
                       />
                     )}
                     <a
-                      href={(() => {
-                        const acct = email.gmailAccount ? `u/${email.gmailAccount}/` : "";
-                        const id = email.gmailThreadId || email.gmailMessageId;
-                        return id ? `https://mail.google.com/mail/${acct}#all/${id}` : undefined;
-                      })()}
+                      href={email.subject ? `https://mail.google.com/mail/#search/${encodeURIComponent(email.subject)}` : undefined}
                       target="_blank"
                       rel="noopener noreferrer"
                       className={`flex items-center gap-3 flex-1 min-w-0 ${email.gmailThreadId || email.gmailMessageId ? "cursor-pointer" : ""}`}

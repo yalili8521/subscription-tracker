@@ -96,10 +96,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       const nextDate = new Date(new Date(email.date).getTime() + 30 * 24 * 60 * 60 * 1000).toISOString().split("T")[0];
 
-      // Build Gmail URL for the source email
-      const acct = email.gmailAccount ? `u/${email.gmailAccount}/` : "";
-      const eid = email.gmailThreadId || email.gmailMessageId;
-      const gmailUrl = eid ? `https://mail.google.com/mail/${acct}#all/${eid}` : null;
+      // Build Gmail search URL — works on both mobile and desktop
+      const gmailUrl = email.subject ? `https://mail.google.com/mail/#search/${encodeURIComponent(email.subject)}` : null;
 
       const sub = await Subscription.create({
         userId,
