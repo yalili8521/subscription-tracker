@@ -270,7 +270,7 @@ export default function EmailsPage() {
                       />
                     )}
                     <a
-                      href={email.gmailMessageId ? `https://mail.google.com/mail/#all/${email.gmailMessageId}` : undefined}
+                      href={email.rfcMessageId ? `https://mail.google.com/mail/#search/rfc822msgid:${encodeURIComponent(email.rfcMessageId)}` : email.gmailMessageId ? `https://mail.google.com/mail/#all/${email.gmailMessageId}` : undefined}
                       target="_blank"
                       rel="noopener noreferrer"
                       className={`flex items-center gap-3 flex-1 min-w-0 ${email.gmailMessageId ? "cursor-pointer" : ""}`}

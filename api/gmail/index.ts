@@ -75,6 +75,7 @@ const parsedEmailSchema = new Schema(
   {
     userId: { type: String, required: true, index: true },
     gmailMessageId: { type: String, default: null },
+    rfcMessageId: { type: String, default: null },
     subject: { type: String, required: true },
     sender: { type: String, required: true },
     date: { type: String, required: true },
@@ -329,6 +330,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const subject = headers.find((h: any) => h.name === "Subject")?.value || "";
           const sender = headers.find((h: any) => h.name === "From")?.value || "";
           const dateStr = headers.find((h: any) => h.name === "Date")?.value || "";
+          const rfcMessageId = headers.find((h: any) => h.name === "Message-ID" || h.name === "Message-Id")?.value || null;
           let date: string;
           try { date = new Date(dateStr).toISOString().split("T")[0]; } catch { date = new Date().toISOString().split("T")[0]; }
           const existing = await ParsedEmail.findOne({ subject, date, userId });
@@ -349,7 +351,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           if (!analysis.isSubscription) continue;
 
           await ParsedEmail.create({
-            userId, gmailMessageId: msg.id || null, subject, sender, date,
+            userId, gmailMessageId: msg.id || null, rfcMessageId, subject, sender, date,
             detectedService: analysis.serviceName,
             detectedAmount: analysis.amount,
             detectedCycle: analysis.billingCycle,

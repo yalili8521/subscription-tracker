@@ -46,6 +46,7 @@ export interface ParsedEmail {
   id: string;
   userId: string;
   gmailMessageId: string | null;
+  rfcMessageId: string | null;
   subject: string;
   sender: string;
   date: string;
@@ -58,6 +59,7 @@ export interface ParsedEmail {
 
 export const insertParsedEmailSchema = z.object({
   gmailMessageId: z.string().nullable().default(null),
+  rfcMessageId: z.string().nullable().default(null),
   subject: z.string(),
   sender: z.string(),
   date: z.string(),
