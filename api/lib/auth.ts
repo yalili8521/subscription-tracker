@@ -1,7 +1,8 @@
 import type { VercelRequest } from "@vercel/node";
 import crypto from "crypto";
 
-const TOKEN_SECRET = process.env.SESSION_SECRET || process.env.APP_PASSWORD || "fallback-secret";
+const TOKEN_SECRET = process.env.SESSION_SECRET || process.env.APP_PASSWORD;
+if (!TOKEN_SECRET) throw new Error("SESSION_SECRET environment variable is required");
 
 export interface AuthUser {
   googleId: string;
@@ -42,7 +43,7 @@ export function verifyAuth(req: VercelRequest): AuthUser | null {
   }
 
   const expected = crypto.createHmac("sha256", TOKEN_SECRET).update(decoded).digest("hex");
-  if (signature !== expected) return null;
+  try { if (!crypto.timingSafeEqual(Buffer.from(signature, "hex"), Buffer.from(expected, "hex"))) return null; } catch { return null; }
 
   try {
     const data = JSON.parse(decoded);

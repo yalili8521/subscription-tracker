@@ -2,7 +2,8 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import mongoose, { Schema } from "mongoose";
 import crypto from "crypto";
 
-const TOKEN_SECRET = process.env.SESSION_SECRET || process.env.APP_PASSWORD || "fallback-secret";
+const TOKEN_SECRET = process.env.SESSION_SECRET || process.env.APP_PASSWORD;
+if (!TOKEN_SECRET) throw new Error("SESSION_SECRET environment variable is required");
 interface AuthUser { googleId: string; email: string; name: string; picture: string; }
 function verifyAuth(req: VercelRequest): AuthUser | null {
   const cookie = req.headers.cookie || "";
@@ -14,7 +15,7 @@ function verifyAuth(req: VercelRequest): AuthUser | null {
   let decoded: string;
   try { decoded = Buffer.from(payload, "base64").toString(); } catch { return null; }
   const expected = crypto.createHmac("sha256", TOKEN_SECRET).update(decoded).digest("hex");
-  if (signature !== expected) return null;
+  try { if (!crypto.timingSafeEqual(Buffer.from(signature, "hex"), Buffer.from(expected, "hex"))) return null; } catch { return null; }
   try {
     const data = JSON.parse(decoded);
     if (Date.now() - data.ts > 30 * 24 * 60 * 60 * 1000 || !data.googleId) return null;
@@ -89,7 +90,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // POST /api/emails?action=import&id=xxx — import email as subscription
     if (action === "import" && req.method === "POST") {
       const { id } = req.query;
-      if (typeof id !== "string") return res.status(400).json({ message: "Missing id query parameter" });
+      if (typeof id !== "string" || !mongoose.Types.ObjectId.isValid(id)) return res.status(400).json({ message: "Invalid id" });
 
       const email = await ParsedEmail.findOne({ _id: id, userId });
       if (!email) return res.status(404).json({ message: "Email not found" });
@@ -126,7 +127,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // POST /api/emails?action=reset&id=xxx — reset imported flag
     if (action === "reset" && req.method === "POST") {
       const { id } = req.query;
-      if (typeof id !== "string") return res.status(400).json({ message: "Missing id" });
+      if (typeof id !== "string" || !mongoose.Types.ObjectId.isValid(id)) return res.status(400).json({ message: "Invalid id" });
       await ParsedEmail.findOneAndUpdate({ _id: id, userId }, { imported: 0 });
       return res.json({ success: true });
     }
@@ -139,6 +140,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     return res.status(400).json({ message: "Invalid request" });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    console.error(err); return res.status(500).json({ error: "Internal server error" });
   }
 }

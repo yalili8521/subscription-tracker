@@ -2,7 +2,25 @@ import type { VercelRequest, VercelResponse } from "@vercel/node";
 import mongoose, { Schema } from "mongoose";
 import crypto from "crypto";
 
-const TOKEN_SECRET = process.env.SESSION_SECRET || process.env.APP_PASSWORD || "fallback-secret";
+const TOKEN_SECRET = process.env.SESSION_SECRET || process.env.APP_PASSWORD;
+if (!TOKEN_SECRET) throw new Error("SESSION_SECRET environment variable is required");
+
+// AES-256-GCM encryption for Gmail tokens at rest
+const ENCRYPT_KEY = crypto.createHash("sha256").update(TOKEN_SECRET).digest();
+function encrypt(text: string): string {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", ENCRYPT_KEY, iv);
+  const encrypted = Buffer.concat([cipher.update(text, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return iv.toString("hex") + ":" + tag.toString("hex") + ":" + encrypted.toString("hex");
+}
+function decrypt(data: string): string {
+  const [ivHex, tagHex, encHex] = data.split(":");
+  if (!ivHex || !tagHex || !encHex) return data; // unencrypted legacy token
+  const decipher = crypto.createDecipheriv("aes-256-gcm", ENCRYPT_KEY, Buffer.from(ivHex, "hex"));
+  decipher.setAuthTag(Buffer.from(tagHex, "hex"));
+  return decipher.update(Buffer.from(encHex, "hex"), undefined, "utf8") + decipher.final("utf8");
+}
 interface AuthUser { googleId: string; email: string; name: string; picture: string; }
 function verifyAuth(req: VercelRequest): AuthUser | null {
   const cookie = req.headers.cookie || "";
@@ -14,7 +32,7 @@ function verifyAuth(req: VercelRequest): AuthUser | null {
   let decoded: string;
   try { decoded = Buffer.from(payload, "base64").toString(); } catch { return null; }
   const expected = crypto.createHmac("sha256", TOKEN_SECRET).update(decoded).digest("hex");
-  if (signature !== expected) return null;
+  try { if (!crypto.timingSafeEqual(Buffer.from(signature, "hex"), Buffer.from(expected, "hex"))) return null; } catch { return null; }
   try {
     const data = JSON.parse(decoded);
     if (Date.now() - data.ts > 30 * 24 * 60 * 60 * 1000 || !data.googleId) return null;
@@ -91,6 +109,11 @@ const parsedEmailSchema = new Schema(
 );
 
 const ParsedEmail = mongoose.models.ParsedEmail || mongoose.model("ParsedEmail", parsedEmailSchema);
+
+// --- Rate limiting ---
+const scanLogSchema = new Schema({ userId: { type: String, required: true, unique: true }, lastScan: { type: Date, required: true } });
+const ScanLog = mongoose.models.ScanLog || mongoose.model("ScanLog", scanLogSchema);
+const SCAN_COOLDOWN_MS = 60 * 1000; // 1 minute between scans
 
 // --- AI-powered email analysis ---
 
@@ -234,20 +257,20 @@ function extractBodyText(payload: any): string {
 }
 
 async function getValidAccessToken(token: any): Promise<string> {
-  if (token.expiresAt > Date.now() + 60000) return token.accessToken;
+  if (token.expiresAt > Date.now() + 60000) return decrypt(token.accessToken);
   const refreshRes = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
       client_id: process.env.GOOGLE_CLIENT_ID || "",
       client_secret: process.env.GOOGLE_CLIENT_SECRET || "",
-      refresh_token: token.refreshToken,
+      refresh_token: decrypt(token.refreshToken),
       grant_type: "refresh_token",
     }),
   });
   if (!refreshRes.ok) throw new Error("Failed to refresh Gmail token. Please reconnect.");
   const data = await refreshRes.json();
-  token.accessToken = data.access_token;
+  token.accessToken = encrypt(data.access_token);
   token.expiresAt = Date.now() + data.expires_in * 1000;
   await token.save();
   return data.access_token;
@@ -265,9 +288,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const clientId = process.env.GOOGLE_CLIENT_ID;
     const redirectUri = process.env.GOOGLE_REDIRECT_URI;
     if (!clientId || !redirectUri) return res.status(500).json({ error: "Google OAuth not configured" });
+    // Generate CSRF state token — HMAC of userId + timestamp
+    const statePayload = `${user.googleId}:${Date.now()}`;
+    const stateHmac = crypto.createHmac("sha256", TOKEN_SECRET).update(statePayload).digest("hex");
+    const state = Buffer.from(`${statePayload}.${stateHmac}`).toString("base64url");
     const params = new URLSearchParams({
       client_id: clientId, redirect_uri: redirectUri, response_type: "code",
       scope: "https://www.googleapis.com/auth/gmail.readonly", access_type: "offline", prompt: "consent",
+      state,
     });
     return res.json({ url: `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}` });
   }
@@ -276,8 +304,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   if (action === "callback") {
     const user = verifyAuth(req);
     if (!user) return res.redirect("/#/?gmail_error=unauthorized");
-    const { code, error } = req.query;
+    const { code, error, state: stateParam } = req.query;
     if (error || !code) return res.redirect("/?gmail_error=auth_denied");
+    // Validate CSRF state
+    if (!stateParam || typeof stateParam !== "string") return res.redirect("/?gmail_error=invalid_state");
+    try {
+      const decoded = Buffer.from(stateParam, "base64url").toString();
+      const dotIdx = decoded.lastIndexOf(".");
+      const payload = decoded.substring(0, dotIdx);
+      const hmac = decoded.substring(dotIdx + 1);
+      const expectedHmac = crypto.createHmac("sha256", TOKEN_SECRET).update(payload).digest("hex");
+      if (!crypto.timingSafeEqual(Buffer.from(hmac, "hex"), Buffer.from(expectedHmac, "hex"))) return res.redirect("/?gmail_error=invalid_state");
+      const [stateUserId, tsStr] = payload.split(":");
+      if (stateUserId !== user.googleId) return res.redirect("/?gmail_error=invalid_state");
+      if (Date.now() - parseInt(tsStr) > 10 * 60 * 1000) return res.redirect("/?gmail_error=state_expired"); // 10 min expiry
+    } catch { return res.redirect("/?gmail_error=invalid_state"); }
     try {
       const tokenRes = await fetch("https://oauth2.googleapis.com/token", {
         method: "POST",
@@ -296,7 +337,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       await connectDB();
       await GoogleToken.findOneAndUpdate(
         { userId: user.googleId, email },
-        { userId: user.googleId, accessToken: tokens.access_token, refreshToken: tokens.refresh_token, expiresAt: Date.now() + tokens.expires_in * 1000, email },
+        { userId: user.googleId, accessToken: encrypt(tokens.access_token), refreshToken: encrypt(tokens.refresh_token), expiresAt: Date.now() + tokens.expires_in * 1000, email },
         { upsert: true, new: true }
       );
       return res.redirect("/?gmail_connected=true");
@@ -314,7 +355,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.json({ connected: true, accounts: tokens.map((t) => t.email) });
       }
       return res.json({ connected: false, accounts: [] });
-    } catch (err: any) { return res.status(500).json({ error: err.message }); }
+    } catch (err: any) { console.error(err); return res.status(500).json({ error: "Internal server error" }); }
   }
 
   // POST /api/gmail?action=scan
@@ -324,6 +365,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const userId = user.googleId;
     try {
       await connectDB();
+
+      // Rate limit: 1 scan per minute per user
+      const lastScan = await ScanLog.findOne({ userId });
+      if (lastScan && Date.now() - lastScan.lastScan.getTime() < SCAN_COOLDOWN_MS) {
+        const waitSec = Math.ceil((SCAN_COOLDOWN_MS - (Date.now() - lastScan.lastScan.getTime())) / 1000);
+        return res.status(429).json({ error: `Please wait ${waitSec} seconds before scanning again` });
+      }
+      await ScanLog.findOneAndUpdate({ userId }, { userId, lastScan: new Date() }, { upsert: true });
+
       const allTokens = await GoogleToken.find({ userId });
       if (allTokens.length === 0) return res.status(400).json({ error: "No Gmail accounts connected" });
 
@@ -418,12 +468,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
       return res.json({
         scanned: totalScanned, newDetected, skippedExisting,
-        provider: process.env.AI_PROVIDER || (process.env.OPENAI_API_KEY ? "openai" : "anthropic"),
-        hasOpenAI: !!process.env.OPENAI_API_KEY,
-        hasClaude: !!process.env.ANTHROPIC_API_KEY,
-        debug: debugSamples,
       });
-    } catch (err: any) { return res.status(500).json({ error: err.message }); }
+    } catch (err: any) { console.error(err); return res.status(500).json({ error: "Internal server error" }); }
   }
 
   // POST /api/gmail?action=disconnect&email=xxx
@@ -437,11 +483,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (emailToDisconnect) query.email = emailToDisconnect;
       const tokens = await GoogleToken.find(query);
       for (const token of tokens) {
-        try { await fetch(`https://oauth2.googleapis.com/revoke?token=${token.accessToken}`, { method: "POST" }); } catch {}
+        try { await fetch(`https://oauth2.googleapis.com/revoke?token=${decrypt(token.accessToken)}`, { method: "POST" }); } catch {}
       }
       await GoogleToken.deleteMany(query);
       return res.json({ success: true });
-    } catch (err: any) { return res.status(500).json({ error: err.message }); }
+    } catch (err: any) { console.error(err); return res.status(500).json({ error: "Internal server error" }); }
   }
 
   return res.status(400).json({ message: "Invalid action. Use ?action=auth|callback|status|scan|disconnect" });

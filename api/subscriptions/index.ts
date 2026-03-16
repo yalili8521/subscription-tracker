@@ -1,8 +1,10 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import mongoose, { Schema } from "mongoose";
 import crypto from "crypto";
+import { z } from "zod";
 
-const TOKEN_SECRET = process.env.SESSION_SECRET || process.env.APP_PASSWORD || "fallback-secret";
+const TOKEN_SECRET = process.env.SESSION_SECRET || process.env.APP_PASSWORD;
+if (!TOKEN_SECRET) throw new Error("SESSION_SECRET environment variable is required");
 interface AuthUser { googleId: string; email: string; name: string; picture: string; }
 function verifyAuth(req: VercelRequest): AuthUser | null {
   const cookie = req.headers.cookie || "";
@@ -14,7 +16,7 @@ function verifyAuth(req: VercelRequest): AuthUser | null {
   let decoded: string;
   try { decoded = Buffer.from(payload, "base64").toString(); } catch { return null; }
   const expected = crypto.createHmac("sha256", TOKEN_SECRET).update(decoded).digest("hex");
-  if (signature !== expected) return null;
+  try { if (!crypto.timingSafeEqual(Buffer.from(signature, "hex"), Buffer.from(expected, "hex"))) return null; } catch { return null; }
   try {
     const data = JSON.parse(decoded);
     if (Date.now() - data.ts > 30 * 24 * 60 * 60 * 1000 || !data.googleId) return null;
@@ -72,6 +74,33 @@ const subscriptionSchema = new Schema(
 
 const Subscription = mongoose.models.Subscription || mongoose.model("Subscription", subscriptionSchema);
 
+const createSubSchema = z.object({
+  name: z.string().min(1).max(200),
+  amount: z.number().min(0).max(999999),
+  currency: z.string().max(5).default("USD"),
+  billingCycle: z.enum(["monthly", "yearly", "weekly", "quarterly"]),
+  category: z.string().min(1).max(50),
+  nextPaymentDate: z.string().min(1).max(20),
+  color: z.string().max(20).default("#01696F"),
+  icon: z.string().max(50).default("credit-card"),
+  status: z.enum(["active", "paused", "cancelled"]).default("active"),
+  notes: z.string().max(1000).nullable().default(null),
+  source: z.string().max(20).default("manual"),
+});
+
+const updateSubSchema = z.object({
+  name: z.string().min(1).max(200).optional(),
+  amount: z.number().min(0).max(999999).optional(),
+  currency: z.string().max(5).optional(),
+  billingCycle: z.enum(["monthly", "yearly", "weekly", "quarterly"]).optional(),
+  category: z.string().min(1).max(50).optional(),
+  nextPaymentDate: z.string().min(1).max(20).optional(),
+  color: z.string().max(20).optional(),
+  icon: z.string().max(50).optional(),
+  status: z.enum(["active", "paused", "cancelled"]).optional(),
+  notes: z.string().max(1000).nullable().optional(),
+});
+
 const parsedEmailSchema = new Schema({
   userId: { type: String, required: true, index: true },
   gmailMessageId: { type: String, default: null },
@@ -98,24 +127,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // Single subscription operations (when ?id= is provided)
     if (id) {
+      if (typeof id !== "string" || !mongoose.Types.ObjectId.isValid(id)) return res.status(400).json({ message: "Invalid id" });
       if (req.method === "GET") {
         const sub = await Subscription.findOne({ _id: id, userId });
         if (!sub) return res.status(404).json({ message: "Not found" });
         return res.json(sub.toJSON());
       }
       if (req.method === "PATCH") {
-        const { name, amount, currency, billingCycle, category, nextPaymentDate, color, icon, status, notes } = req.body;
-        const updates: Record<string, any> = {};
-        if (name !== undefined) updates.name = name;
-        if (amount !== undefined) updates.amount = amount;
-        if (currency !== undefined) updates.currency = currency;
-        if (billingCycle !== undefined) updates.billingCycle = billingCycle;
-        if (category !== undefined) updates.category = category;
-        if (nextPaymentDate !== undefined) updates.nextPaymentDate = nextPaymentDate;
-        if (color !== undefined) updates.color = color;
-        if (icon !== undefined) updates.icon = icon;
-        if (status !== undefined) updates.status = status;
-        if (notes !== undefined) updates.notes = notes;
+        const parsed = updateSubSchema.safeParse(req.body);
+        if (!parsed.success) return res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten().fieldErrors });
+        const updates = Object.fromEntries(Object.entries(parsed.data).filter(([_, v]) => v !== undefined));
+        if (Object.keys(updates).length === 0) return res.status(400).json({ message: "No valid fields to update" });
         const sub = await Subscription.findOneAndUpdate({ _id: id, userId }, updates, { new: true });
         if (!sub) return res.status(404).json({ message: "Not found" });
         return res.json(sub.toJSON());
@@ -140,20 +162,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     if (req.method === "POST") {
-      const { name, amount, currency, billingCycle, category, nextPaymentDate, color, icon, status, notes, source } = req.body;
-      if (!name || amount == null || !billingCycle || !category || !nextPaymentDate) {
-        return res.status(400).json({ message: "Missing required fields" });
-      }
-      const sub = await Subscription.create({
-        userId, name, amount, currency: currency || "USD", billingCycle, category,
-        nextPaymentDate, color: color || "#01696F", icon: icon || "credit-card",
-        status: status || "active", notes: notes || null, source: source || "manual",
-      });
+      const parsed = createSubSchema.safeParse(req.body);
+      if (!parsed.success) return res.status(400).json({ message: "Invalid input", errors: parsed.error.flatten().fieldErrors });
+      const sub = await Subscription.create({ userId, ...parsed.data });
       return res.status(201).json(sub.toJSON());
     }
 
     // DELETE /api/subscriptions (no id) — delete all for user
     if (req.method === "DELETE") {
+      if (req.body?.confirm !== "delete-all") return res.status(400).json({ message: "Must include {confirm: 'delete-all'} in body" });
       const result = await Subscription.deleteMany({ userId });
       await ParsedEmail.updateMany({ userId }, { imported: 0 });
       return res.json({ success: true, deleted: result.deletedCount });
@@ -162,6 +179,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     res.setHeader("Allow", "GET, POST, DELETE");
     return res.status(405).json({ message: "Method not allowed" });
   } catch (err: any) {
-    return res.status(500).json({ error: err.message });
+    console.error(err); return res.status(500).json({ error: "Internal server error" });
   }
 }
