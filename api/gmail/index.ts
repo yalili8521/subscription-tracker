@@ -54,7 +54,7 @@ async function ensureIndexes() {
     const collection = GoogleToken.collection;
     const indexes = await collection.indexes();
     const oldIndex = indexes.find((idx: any) => idx.key?.userId && !idx.key?.email && idx.unique);
-    if (oldIndex) await collection.dropIndex(oldIndex.name);
+    if (oldIndex?.name) await collection.dropIndex(oldIndex.name);
   } catch {}
 }
 
@@ -105,7 +105,7 @@ async function analyzeEmailWithClaude(subject: string, sender: string, bodyText:
   const apiKey = process.env.ANTHROPIC_API_KEY;
   if (!apiKey) return DEFAULT_ANALYSIS;
 
-  const truncatedBody = bodyText.substring(0, 6000);
+  const truncatedBody = bodyText.substring(0, 8000);
   const frequencyHint = senderFrequency > 1
     ? `\n\nNote: This sender has sent ${senderFrequency} billing-related emails in the last 90 days, which strongly suggests a recurring subscription.`
     : "";
@@ -170,23 +170,25 @@ Guidelines:
 
 function extractBodyText(payload: any): string {
   if (!payload) return "";
-  // Plain text part
-  if (payload.mimeType === "text/plain" && payload.body?.data) {
-    return Buffer.from(payload.body.data, "base64url").toString("utf-8");
-  }
-  // Multipart — recurse into parts
-  if (payload.parts) {
-    for (const part of payload.parts) {
-      const text = extractBodyText(part);
-      if (text) return text;
+  const texts: string[] = [];
+
+  function collect(part: any) {
+    if (!part) return;
+    if (part.mimeType === "text/plain" && part.body?.data) {
+      texts.push(Buffer.from(part.body.data, "base64url").toString("utf-8"));
+    } else if (part.mimeType === "text/html" && part.body?.data) {
+      const html = Buffer.from(part.body.data, "base64url").toString("utf-8");
+      texts.push(html.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&#\d+;/g, " ").replace(/\s+/g, " ").trim());
+    }
+    if (part.parts) {
+      for (const sub of part.parts) collect(sub);
     }
   }
-  // HTML fallback — strip tags
-  if (payload.mimeType === "text/html" && payload.body?.data) {
-    const html = Buffer.from(payload.body.data, "base64url").toString("utf-8");
-    return html.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").substring(0, 3000);
-  }
-  return "";
+
+  collect(payload);
+  // Prefer plain text, fall back to HTML
+  const plain = texts.find((t) => t.length > 50) || texts.join(" ");
+  return plain.substring(0, 8000);
 }
 
 async function getValidAccessToken(token: any): Promise<string> {
@@ -339,9 +341,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           const bodyText = extractBodyText(msg.payload);
           const analysis = await analyzeEmailWithClaude(subject, sender, bodyText, senderFrequency);
 
-          if (debugSamples.length < 3) {
+          if (debugSamples.length < 5) {
             const err = (analysis as any)._error;
-            debugSamples.push(`"${subject.substring(0, 60)}" → isSubscription=${analysis.isSubscription}, service=${analysis.serviceName}, amount=${analysis.amount}${err ? `, ERROR: ${err}` : ""}`);
+            debugSamples.push(`"${subject.substring(0, 60)}" → isSubscription=${analysis.isSubscription}, service=${analysis.serviceName}, amount=${analysis.amount}, bodyLen=${bodyText.length}${err ? `, ERROR: ${err}` : ""}`);
           }
 
           if (!analysis.isSubscription) continue;
