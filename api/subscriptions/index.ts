@@ -85,7 +85,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return res.json(sub.toJSON());
       }
       if (req.method === "PATCH") {
-        const sub = await Subscription.findOneAndUpdate({ _id: id, userId }, req.body, { new: true });
+        const { name, amount, currency, billingCycle, category, nextPaymentDate, color, icon, status, notes } = req.body;
+        const updates: Record<string, any> = {};
+        if (name !== undefined) updates.name = name;
+        if (amount !== undefined) updates.amount = amount;
+        if (currency !== undefined) updates.currency = currency;
+        if (billingCycle !== undefined) updates.billingCycle = billingCycle;
+        if (category !== undefined) updates.category = category;
+        if (nextPaymentDate !== undefined) updates.nextPaymentDate = nextPaymentDate;
+        if (color !== undefined) updates.color = color;
+        if (icon !== undefined) updates.icon = icon;
+        if (status !== undefined) updates.status = status;
+        if (notes !== undefined) updates.notes = notes;
+        const sub = await Subscription.findOneAndUpdate({ _id: id, userId }, updates, { new: true });
         if (!sub) return res.status(404).json({ message: "Not found" });
         return res.json(sub.toJSON());
       }
