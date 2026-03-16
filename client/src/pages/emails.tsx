@@ -90,14 +90,6 @@ export default function EmailsPage() {
     },
   });
 
-  const resetMutation = useMutation({
-    mutationFn: (id: string) =>
-      apiRequest("POST", `/api/emails?action=reset&id=${id}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/emails"] });
-    },
-  });
-
   const importMutation = useMutation({
     mutationFn: (id: string) =>
       apiRequest("POST", `/api/emails?action=import&id=${id}`),
@@ -127,8 +119,7 @@ export default function EmailsPage() {
   }
 
   const isConnected = gmailStatus?.connected ?? false;
-  const pendingEmails = emails?.filter((e) => e.imported === 0) || [];
-  const importedEmails = emails?.filter((e) => e.imported === 1) || [];
+  const allEmails = emails || [];
 
   return (
     <div className="p-6 max-w-3xl">
@@ -223,172 +214,135 @@ export default function EmailsPage() {
       )}
 
       {/* Detected subscriptions */}
-      {pendingEmails.length > 0 && (
+      {allEmails.length > 0 && (
         <div className="mb-6">
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-medium text-muted-foreground">
-              Detected from emails ({pendingEmails.length})
+              Detected from emails ({allEmails.length})
             </h2>
-            <div className="flex items-center gap-2">
-              <button
-                className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-                onClick={() => {
-                  if (selectedIds.size === pendingEmails.length) {
-                    setSelectedIds(new Set());
-                  } else {
-                    setSelectedIds(new Set(pendingEmails.map((e) => e.id)));
-                  }
-                }}
-              >
-                {selectedIds.size === pendingEmails.length ? "Deselect all" : "Select all"}
-              </button>
-              {selectedIds.size > 0 && (
-                <Button
-                  size="sm"
-                  onClick={async () => {
-                    const ids = Array.from(selectedIds);
-                    for (const id of ids) {
-                      try { await importMutation.mutateAsync(id); } catch {}
+            {allEmails.some((e) => e.imported === 0) && (
+              <div className="flex items-center gap-2">
+                <button
+                  className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                  onClick={() => {
+                    const pending = allEmails.filter((e) => e.imported === 0);
+                    if (selectedIds.size === pending.length) {
+                      setSelectedIds(new Set());
+                    } else {
+                      setSelectedIds(new Set(pending.map((e) => e.id)));
                     }
-                    setSelectedIds(new Set());
                   }}
-                  disabled={importMutation.isPending}
                 >
-                  <Import className="w-3.5 h-3.5 mr-1" />
-                  Import {selectedIds.size} selected
-                </Button>
-              )}
-            </div>
-          </div>
-          <div className="space-y-2">
-            {pendingEmails.map((email) => (
-              <Card key={email.id} data-testid={`email-card-${email.id}`}>
-                <CardContent className="p-3 flex items-center gap-3">
-                  <Checkbox
-                    checked={selectedIds.has(email.id)}
-                    onCheckedChange={(checked) => {
-                      setSelectedIds((prev) => {
-                        const next = new Set(prev);
-                        if (checked) next.add(email.id);
-                        else next.delete(email.id);
-                        return next;
-                      });
-                    }}
-                    className="shrink-0"
-                  />
-                  <a
-                    href={email.gmailMessageId ? `https://mail.google.com/mail/u/0/#all/${email.gmailMessageId}` : undefined}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`flex items-center gap-3 flex-1 min-w-0 ${email.gmailMessageId ? "cursor-pointer" : ""}`}
-                    onClick={(e) => { if (!email.gmailMessageId) e.preventDefault(); }}
-                  >
-                    <div className="w-9 h-9 rounded-md bg-chart-4/10 flex items-center justify-center shrink-0">
-                      <Mail className="w-4 h-4 text-chart-4" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate hover:underline">
-                        {email.detectedService || "Unknown"}
-                      </p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {email.subject}
-                      </p>
-                      <div className="flex items-center gap-2 mt-1">
-                        <span className="text-xs text-muted-foreground truncate max-w-[180px]">
-                          {email.sender}
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          &middot;
-                        </span>
-                        <span className="text-xs text-muted-foreground">
-                          {email.date}
-                        </span>
-                      </div>
-                    </div>
-                  </a>
-                  <div className="text-right shrink-0 flex items-center gap-3">
-                    <div>
-                      <p className="text-sm font-semibold tabular-nums">
-                        {email.detectedAmount != null
-                          ? `${email.detectedCurrency === "USD" || !email.detectedCurrency ? "$" : email.detectedCurrency + " "}${email.detectedAmount.toFixed(2)}`
-                          : "—"}
-                      </p>
-                      <Badge variant="secondary" className="text-xs">
-                        {email.detectedCycle || "unknown"}
-                      </Badge>
-                    </div>
-                    <Button
-                      size="sm"
-                      variant={justImported.has(email.id) ? "outline" : "secondary"}
-                      onClick={() => importMutation.mutate(email.id)}
-                      disabled={importMutation.isPending || justImported.has(email.id)}
-                      data-testid={`import-email-${email.id}`}
-                    >
-                      {justImported.has(email.id) ? (
-                        <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-green-600" />
-                      ) : (
-                        <Import className="w-3.5 h-3.5 mr-1" />
-                      )}
-                      {justImported.has(email.id) ? "Imported" : "Import"}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        </div>
-      )}
-
-      {/* Already imported */}
-      {importedEmails.length > 0 && (
-        <div>
-          <h2 className="text-sm font-medium text-muted-foreground mb-3">
-            Already imported ({importedEmails.length})
-          </h2>
-          <div className="space-y-2">
-            {importedEmails.map((email) => (
-              <Card
-                key={email.id}
-                className="opacity-60"
-                data-testid={`imported-email-${email.id}`}
-              >
-                <CardContent className="p-3 flex items-center gap-3">
-                  <a
-                    href={email.gmailMessageId ? `https://mail.google.com/mail/u/0/#all/${email.gmailMessageId}` : undefined}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`flex items-center gap-3 flex-1 min-w-0 ${email.gmailMessageId ? "cursor-pointer" : ""}`}
-                    onClick={(e) => { if (!email.gmailMessageId) e.preventDefault(); }}
-                  >
-                    <div className="w-9 h-9 rounded-md bg-muted flex items-center justify-center shrink-0">
-                      <CheckCircle2 className="w-4 h-4 text-muted-foreground" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate hover:underline">
-                        {email.detectedService || "Unknown"}
-                      </p>
-                      <p className="text-xs text-muted-foreground truncate">
-                        {email.subject}
-                      </p>
-                    </div>
-                  </a>
+                  {selectedIds.size === allEmails.filter((e) => e.imported === 0).length ? "Deselect all" : "Select all"}
+                </button>
+                {selectedIds.size > 0 && (
                   <Button
                     size="sm"
-                    variant="ghost"
-                    className="text-xs text-muted-foreground shrink-0"
-                    onClick={() => resetMutation.mutate(email.id)}
-                    disabled={resetMutation.isPending}
+                    onClick={async () => {
+                      const ids = Array.from(selectedIds);
+                      for (const id of ids) {
+                        try { await importMutation.mutateAsync(id); } catch {}
+                      }
+                      setSelectedIds(new Set());
+                    }}
+                    disabled={importMutation.isPending}
                   >
-                    Undo import
+                    <Import className="w-3.5 h-3.5 mr-1" />
+                    Import {selectedIds.size} selected
                   </Button>
-                </CardContent>
-              </Card>
-            ))}
+                )}
+              </div>
+            )}
+          </div>
+          <div className="space-y-2">
+            {allEmails.map((email) => {
+              const isImported = email.imported === 1 || justImported.has(email.id);
+              return (
+                <Card key={email.id} data-testid={`email-card-${email.id}`}>
+                  <CardContent className="p-3 flex items-center gap-3">
+                    {!isImported && (
+                      <Checkbox
+                        checked={selectedIds.has(email.id)}
+                        onCheckedChange={(checked) => {
+                          setSelectedIds((prev) => {
+                            const next = new Set(prev);
+                            if (checked) next.add(email.id);
+                            else next.delete(email.id);
+                            return next;
+                          });
+                        }}
+                        className="shrink-0"
+                      />
+                    )}
+                    <a
+                      href={email.gmailMessageId ? `https://mail.google.com/mail/u/0/#all/${email.gmailMessageId}` : undefined}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`flex items-center gap-3 flex-1 min-w-0 ${email.gmailMessageId ? "cursor-pointer" : ""}`}
+                      onClick={(e) => { if (!email.gmailMessageId) e.preventDefault(); }}
+                    >
+                      <div className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 ${isImported ? "bg-green-500/10" : "bg-chart-4/10"}`}>
+                        {isImported ? (
+                          <CheckCircle2 className="w-4 h-4 text-green-600" />
+                        ) : (
+                          <Mail className="w-4 h-4 text-chart-4" />
+                        )}
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-sm font-medium truncate hover:underline">
+                          {email.detectedService || "Unknown"}
+                        </p>
+                        <p className="text-xs text-muted-foreground truncate">
+                          {email.subject}
+                        </p>
+                        <div className="flex items-center gap-2 mt-1">
+                          <span className="text-xs text-muted-foreground truncate max-w-[180px]">
+                            {email.sender}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            &middot;
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {email.date}
+                          </span>
+                        </div>
+                      </div>
+                    </a>
+                    <div className="text-right shrink-0 flex items-center gap-3">
+                      <div>
+                        <p className="text-sm font-semibold tabular-nums">
+                          {email.detectedAmount != null
+                            ? `${email.detectedCurrency === "USD" || !email.detectedCurrency ? "$" : email.detectedCurrency + " "}${email.detectedAmount.toFixed(2)}`
+                            : "—"}
+                        </p>
+                        <Badge variant="secondary" className="text-xs">
+                          {email.detectedCycle || "unknown"}
+                        </Badge>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant={isImported ? "outline" : "secondary"}
+                        onClick={() => importMutation.mutate(email.id)}
+                        disabled={importMutation.isPending || isImported}
+                        data-testid={`import-email-${email.id}`}
+                      >
+                        {isImported ? (
+                          <CheckCircle2 className="w-3.5 h-3.5 mr-1 text-green-600" />
+                        ) : (
+                          <Import className="w-3.5 h-3.5 mr-1" />
+                        )}
+                        {isImported ? "Imported" : "Import"}
+                      </Button>
+                    </div>
+                  </CardContent>
+                </Card>
+              );
+            })}
           </div>
         </div>
       )}
 
-      {pendingEmails.length === 0 && importedEmails.length === 0 && (
+      {allEmails.length === 0 && (
         <Card>
           <CardContent className="p-8 text-center">
             <Mail className="w-10 h-10 mx-auto text-muted-foreground/40 mb-3" />
