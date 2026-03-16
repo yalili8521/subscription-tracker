@@ -106,27 +106,8 @@ export default function Dashboard() {
     },
   });
 
-  if (isLoading) {
-    return (
-      <div className="p-6 space-y-6">
-        <div className="grid grid-cols-3 gap-4">
-          {[1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-24 rounded-lg" />
-          ))}
-        </div>
-        <Skeleton className="h-96 rounded-lg" />
-      </div>
-    );
-  }
-
-  const activeSubs = subscriptions?.filter((s) => s.status === "active") || [];
-  const totalMonthly = activeSubs.reduce(
-    (sum, s) => sum + getMonthlyEquivalent(s.amount, s.billingCycle),
-    0
-  );
-  const totalYearly = totalMonthly * 12;
-
   const [calMonth, setCalMonth] = useState(new Date());
+  const [selectedDate, setSelectedDate] = useState<string | null>(null);
 
   const subscriptionsByDate = useMemo(() => {
     if (!subscriptions) return new Map<string, Subscription[]>();
@@ -173,8 +154,27 @@ export default function Dashboard() {
     return padded;
   }, [calMonth]);
 
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const selectedSubs = selectedDate ? subscriptionsByDate.get(selectedDate) || [] : [];
+
+  if (isLoading) {
+    return (
+      <div className="p-6 space-y-6">
+        <div className="grid grid-cols-3 gap-4">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-24 rounded-lg" />
+          ))}
+        </div>
+        <Skeleton className="h-96 rounded-lg" />
+      </div>
+    );
+  }
+
+  const activeSubs = subscriptions?.filter((s) => s.status === "active") || [];
+  const totalMonthly = activeSubs.reduce(
+    (sum, s) => sum + getMonthlyEquivalent(s.amount, s.billingCycle),
+    0
+  );
+  const totalYearly = totalMonthly * 12;
 
   return (
     <div className="p-6 space-y-6 max-w-5xl">
