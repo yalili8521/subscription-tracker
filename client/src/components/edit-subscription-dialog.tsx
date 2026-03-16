@@ -122,7 +122,7 @@ export function EditSubscriptionDialog({
 
   const updateMutation = useMutation({
     mutationFn: (data: FormValues) =>
-      apiRequest("PATCH", `/api/subscriptions/${subscription?.id}`, {
+      apiRequest("PATCH", `/api/subscriptions?id=${subscription?.id}`, {
         ...data,
         notes: data.notes || null,
       }),

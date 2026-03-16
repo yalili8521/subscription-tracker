@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Mail,
   MailOpen,
@@ -20,6 +21,7 @@ import {
 
 export default function EmailsPage() {
   const { toast } = useToast();
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
 
   // Check if we just returned from OAuth
   useEffect(() => {
@@ -213,13 +215,57 @@ export default function EmailsPage() {
       {/* Detected subscriptions */}
       {pendingEmails.length > 0 && (
         <div className="mb-6">
-          <h2 className="text-sm font-medium text-muted-foreground mb-3">
-            Detected from emails ({pendingEmails.length})
-          </h2>
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="text-sm font-medium text-muted-foreground">
+              Detected from emails ({pendingEmails.length})
+            </h2>
+            <div className="flex items-center gap-2">
+              <button
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                onClick={() => {
+                  if (selectedIds.size === pendingEmails.length) {
+                    setSelectedIds(new Set());
+                  } else {
+                    setSelectedIds(new Set(pendingEmails.map((e) => e.id)));
+                  }
+                }}
+              >
+                {selectedIds.size === pendingEmails.length ? "Deselect all" : "Select all"}
+              </button>
+              {selectedIds.size > 0 && (
+                <Button
+                  size="sm"
+                  onClick={async () => {
+                    const ids = Array.from(selectedIds);
+                    for (const id of ids) {
+                      await importMutation.mutateAsync(id);
+                    }
+                    setSelectedIds(new Set());
+                  }}
+                  disabled={importMutation.isPending}
+                >
+                  <Import className="w-3.5 h-3.5 mr-1" />
+                  Import {selectedIds.size} selected
+                </Button>
+              )}
+            </div>
+          </div>
           <div className="space-y-2">
             {pendingEmails.map((email) => (
               <Card key={email.id} data-testid={`email-card-${email.id}`}>
                 <CardContent className="p-3 flex items-center gap-3">
+                  <Checkbox
+                    checked={selectedIds.has(email.id)}
+                    onCheckedChange={(checked) => {
+                      setSelectedIds((prev) => {
+                        const next = new Set(prev);
+                        if (checked) next.add(email.id);
+                        else next.delete(email.id);
+                        return next;
+                      });
+                    }}
+                    className="shrink-0"
+                  />
                   <div className="w-9 h-9 rounded-md bg-chart-4/10 flex items-center justify-center shrink-0">
                     <Mail className="w-4 h-4 text-chart-4" />
                   </div>

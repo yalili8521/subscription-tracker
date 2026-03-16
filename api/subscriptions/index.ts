@@ -49,6 +49,30 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   try {
     await connectDB();
 
+    const id = req.query.id as string | undefined;
+
+    // Single subscription operations (when ?id= is provided)
+    if (id) {
+      if (req.method === "GET") {
+        const sub = await Subscription.findById(id);
+        if (!sub) return res.status(404).json({ message: "Not found" });
+        return res.json(sub.toJSON());
+      }
+      if (req.method === "PATCH") {
+        const sub = await Subscription.findByIdAndUpdate(id, req.body, { new: true });
+        if (!sub) return res.status(404).json({ message: "Not found" });
+        return res.json(sub.toJSON());
+      }
+      if (req.method === "DELETE") {
+        const sub = await Subscription.findByIdAndDelete(id);
+        if (!sub) return res.status(404).json({ message: "Not found" });
+        return res.json({ success: true });
+      }
+      res.setHeader("Allow", "GET, PATCH, DELETE");
+      return res.status(405).json({ message: "Method not allowed" });
+    }
+
+    // Collection operations (no id)
     if (req.method === "GET") {
       const subs = await Subscription.find().sort({ _id: 1 });
       return res.json(subs.map((s) => s.toJSON()));

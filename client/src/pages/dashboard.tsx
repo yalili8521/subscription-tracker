@@ -88,7 +88,7 @@ export default function Dashboard() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (id: string) => apiRequest("DELETE", `/api/subscriptions/${id}`),
+    mutationFn: (id: string) => apiRequest("DELETE", `/api/subscriptions?id=${id}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/subscriptions"] });
       toast({ title: "Subscription deleted" });
