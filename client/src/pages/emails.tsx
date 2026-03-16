@@ -83,10 +83,10 @@ export default function EmailsPage() {
   });
 
   const disconnectMutation = useMutation({
-    mutationFn: () => apiRequest("POST", "/api/gmail?action=disconnect"),
+    mutationFn: (email: string) => apiRequest("POST", `/api/gmail?action=disconnect&email=${encodeURIComponent(email)}`),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/gmail?action=status"] });
-      toast({ title: "Gmail disconnected" });
+      toast({ title: "Gmail account disconnected" });
     },
   });
 
@@ -119,6 +119,7 @@ export default function EmailsPage() {
   }
 
   const isConnected = gmailStatus?.connected ?? false;
+  const accounts = gmailStatus?.accounts || [];
   const allEmails = emails || [];
 
   return (
@@ -132,66 +133,60 @@ export default function EmailsPage() {
         </p>
       </div>
 
-      {/* Connection status */}
+      {/* Connected accounts */}
       <Card className="mb-6">
-        <CardContent className="p-4">
+        <CardContent className="p-4 space-y-3">
+          {accounts.map((account) => (
+            <div key={account} className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-md flex items-center justify-center bg-green-500/10">
+                <ShieldCheck className="w-4 h-4 text-green-600" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-medium">Gmail connected</p>
+                <p className="text-xs text-muted-foreground truncate">{account}</p>
+              </div>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => disconnectMutation.mutate(account)}
+                disabled={disconnectMutation.isPending}
+                className="text-muted-foreground"
+              >
+                <Unplug className="w-3.5 h-3.5" />
+              </Button>
+            </div>
+          ))}
+
           <div className="flex items-center gap-3">
-            <div className={`w-9 h-9 rounded-md flex items-center justify-center ${isConnected ? "bg-green-500/10" : "bg-primary/10"}`}>
-              <ShieldCheck className={`w-4 h-4 ${isConnected ? "text-green-600" : "text-primary"}`} />
-            </div>
-            <div className="flex-1">
-              <p className="text-sm font-medium">
-                {isConnected ? "Gmail connected" : "Email connection"}
-              </p>
-              <p className="text-xs text-muted-foreground">
-                {isConnected
-                  ? gmailStatus?.email
-                  : "Connect your email to automatically detect subscription receipts"}
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              {isConnected ? (
-                <>
-                  <Button
-                    variant="default"
-                    size="sm"
-                    onClick={() => scanMutation.mutate()}
-                    disabled={scanMutation.isPending}
-                  >
-                    {scanMutation.isPending ? (
-                      <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                    ) : (
-                      <Search className="w-3.5 h-3.5 mr-1.5" />
-                    )}
-                    {scanMutation.isPending ? "Scanning..." : "Scan Emails"}
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => disconnectMutation.mutate()}
-                    disabled={disconnectMutation.isPending}
-                    className="text-muted-foreground"
-                  >
-                    <Unplug className="w-3.5 h-3.5" />
-                  </Button>
-                </>
+            {isConnected && (
+              <Button
+                variant="default"
+                size="sm"
+                onClick={() => scanMutation.mutate()}
+                disabled={scanMutation.isPending}
+              >
+                {scanMutation.isPending ? (
+                  <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                ) : (
+                  <Search className="w-3.5 h-3.5 mr-1.5" />
+                )}
+                {scanMutation.isPending ? "Scanning..." : "Scan All Emails"}
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={() => connectMutation.mutate()}
+              disabled={connectMutation.isPending}
+              data-testid="connect-email-btn"
+            >
+              {connectMutation.isPending ? (
+                <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
               ) : (
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  onClick={() => connectMutation.mutate()}
-                  disabled={connectMutation.isPending}
-                  data-testid="connect-email-btn"
-                >
-                  {connectMutation.isPending ? (
-                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                  ) : (
-                    <Mail className="w-3.5 h-3.5 mr-1.5" />
-                  )}
-                  Connect Gmail
-                </Button>
+                <Mail className="w-3.5 h-3.5 mr-1.5" />
               )}
-            </div>
+              {accounts.length > 0 ? "Add Another Gmail" : "Connect Gmail"}
+            </Button>
           </div>
         </CardContent>
       </Card>

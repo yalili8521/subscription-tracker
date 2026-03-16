@@ -27,7 +27,10 @@ let cached = (global as any).mongoose;
 if (!cached) cached = (global as any).mongoose = { conn: null, promise: null };
 async function connectDB() {
   if (cached.conn) return cached.conn;
-  if (!cached.promise) cached.promise = mongoose.connect(MONGODB_URI, { dbName: "subtracker" }).then((m) => m);
+  if (!cached.promise) cached.promise = mongoose.connect(MONGODB_URI, { dbName: "subtracker" }).then(async (m) => {
+    await ensureIndexes();
+    return m;
+  });
   cached.conn = await cached.promise;
   return cached.conn;
 }
@@ -35,14 +38,25 @@ async function connectDB() {
 // --- Models ---
 
 const googleTokenSchema = new Schema({
-  userId: { type: String, required: true, unique: true },
+  userId: { type: String, required: true, index: true },
   accessToken: { type: String, required: true },
   refreshToken: { type: String, required: true },
   expiresAt: { type: Number, required: true },
   email: { type: String, required: true },
 }, { timestamps: true });
+googleTokenSchema.index({ userId: 1, email: 1 }, { unique: true });
 
 const GoogleToken = mongoose.models.GoogleToken || mongoose.model("GoogleToken", googleTokenSchema);
+
+// Drop old unique index on userId if it exists (we now allow multiple accounts per user)
+async function ensureIndexes() {
+  try {
+    const collection = GoogleToken.collection;
+    const indexes = await collection.indexes();
+    const oldIndex = indexes.find((idx: any) => idx.key?.userId && !idx.key?.email && idx.unique);
+    if (oldIndex) await collection.dropIndex(oldIndex.name);
+  } catch {}
+}
 
 const toJsonOpts = {
   timestamps: false as const,
@@ -175,9 +189,7 @@ function extractBodyText(payload: any): string {
   return "";
 }
 
-async function getValidAccessToken(userId: string): Promise<string> {
-  const token = await GoogleToken.findOne({ userId });
-  if (!token) throw new Error("Gmail not connected");
+async function getValidAccessToken(token: any): Promise<string> {
   if (token.expiresAt > Date.now() + 60000) return token.accessToken;
   const refreshRes = await fetch("https://oauth2.googleapis.com/token", {
     method: "POST",
@@ -239,7 +251,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (profileRes.ok) { const profile = await profileRes.json(); email = profile.emailAddress; }
       await connectDB();
       await GoogleToken.findOneAndUpdate(
-        { userId: user.googleId },
+        { userId: user.googleId, email },
         { userId: user.googleId, accessToken: tokens.access_token, refreshToken: tokens.refresh_token, expiresAt: Date.now() + tokens.expires_in * 1000, email },
         { upsert: true, new: true }
       );
@@ -253,9 +265,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     if (!user) return res.status(401).json({ message: "Unauthorized" });
     try {
       await connectDB();
-      const token = await GoogleToken.findOne({ userId: user.googleId });
-      if (token) return res.json({ connected: true, email: token.email });
-      return res.json({ connected: false });
+      const tokens = await GoogleToken.find({ userId: user.googleId });
+      if (tokens.length > 0) {
+        return res.json({ connected: true, accounts: tokens.map((t) => t.email) });
+      }
+      return res.json({ connected: false, accounts: [] });
     } catch (err: any) { return res.status(500).json({ error: err.message }); }
   }
 
@@ -266,98 +280,105 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const userId = user.googleId;
     try {
       await connectDB();
+      const allTokens = await GoogleToken.find({ userId });
+      if (allTokens.length === 0) return res.status(400).json({ error: "No Gmail accounts connected" });
+
       // Clear old non-imported results so AI can re-analyze fresh
       await ParsedEmail.deleteMany({ userId, imported: 0 });
-      const accessToken = await getValidAccessToken(userId);
-      const query = encodeURIComponent('subject:(receipt OR invoice OR payment OR billing OR subscription OR "payment confirmation" OR renewal OR charged) newer_than:90d');
-      const listRes = await fetch(`https://www.googleapis.com/gmail/v1/users/me/messages?q=${query}&maxResults=30`, { headers: { Authorization: `Bearer ${accessToken}` } });
-      if (!listRes.ok) { console.error("Gmail list failed:", await listRes.text()); throw new Error("Failed to fetch emails from Gmail"); }
-      const listData = await listRes.json();
-      const messageIds: string[] = (listData.messages || []).map((m: any) => m.id);
-      if (messageIds.length === 0) return res.json({ scanned: 0, newDetected: 0 });
 
-      const batchSize = 5;
-      const messages: any[] = [];
-      for (let i = 0; i < messageIds.length; i += batchSize) {
-        const batch = messageIds.slice(i, i + batchSize);
-        const results = await Promise.all(batch.map((id) =>
-          fetch(`https://www.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers: { Authorization: `Bearer ${accessToken}` } }).then((r) => (r.ok ? r.json() : null))
-        ));
-        messages.push(...results.filter(Boolean));
-      }
-
-      // Pre-process: count how many emails come from each sender domain
-      const senderCounts: Record<string, number> = {};
-      for (const msg of messages) {
-        const sender = (msg.payload?.headers || []).find((h: any) => h.name === "From")?.value || "";
-        const domainMatch = sender.match(/@([\w.-]+)/);
-        const domain = domainMatch ? domainMatch[1].toLowerCase() : "unknown";
-        senderCounts[domain] = (senderCounts[domain] || 0) + 1;
-      }
-
+      let totalScanned = 0;
       let newDetected = 0;
-      let apiErrors = 0;
       let skippedExisting = 0;
       const debugSamples: string[] = [];
 
-      for (const msg of messages) {
-        const headers = msg.payload?.headers || [];
-        const subject = headers.find((h: any) => h.name === "Subject")?.value || "";
-        const sender = headers.find((h: any) => h.name === "From")?.value || "";
-        const dateStr = headers.find((h: any) => h.name === "Date")?.value || "";
-        let date: string;
-        try { date = new Date(dateStr).toISOString().split("T")[0]; } catch { date = new Date().toISOString().split("T")[0]; }
-        const existing = await ParsedEmail.findOne({ subject, date, userId });
-        if (existing) { skippedExisting++; continue; }
+      for (const tokenDoc of allTokens) {
+        let accessToken: string;
+        try { accessToken = await getValidAccessToken(tokenDoc); } catch { continue; }
 
-        // Get sender frequency info
-        const domainMatch = sender.match(/@([\w.-]+)/);
-        const domain = domainMatch ? domainMatch[1].toLowerCase() : "unknown";
-        const senderFrequency = senderCounts[domain] || 1;
+        const query = encodeURIComponent('subject:(receipt OR invoice OR payment OR billing OR subscription OR "payment confirmation" OR renewal OR charged) newer_than:90d');
+        const listRes = await fetch(`https://www.googleapis.com/gmail/v1/users/me/messages?q=${query}&maxResults=30`, { headers: { Authorization: `Bearer ${accessToken}` } });
+        if (!listRes.ok) { console.error("Gmail list failed for", tokenDoc.email); continue; }
+        const listData = await listRes.json();
+        const messageIds: string[] = (listData.messages || []).map((m: any) => m.id);
+        if (messageIds.length === 0) continue;
 
-        const bodyText = extractBodyText(msg.payload);
-        const analysis = await analyzeEmailWithClaude(subject, sender, bodyText, senderFrequency);
+        const batchSize = 5;
+        const messages: any[] = [];
+        for (let i = 0; i < messageIds.length; i += batchSize) {
+          const batch = messageIds.slice(i, i + batchSize);
+          const results = await Promise.all(batch.map((id) =>
+            fetch(`https://www.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers: { Authorization: `Bearer ${accessToken}` } }).then((r) => (r.ok ? r.json() : null))
+          ));
+          messages.push(...results.filter(Boolean));
+        }
+        totalScanned += messages.length;
 
-        // Collect debug info for first few emails
-        if (debugSamples.length < 3) {
-          const err = (analysis as any)._error;
-          debugSamples.push(`"${subject.substring(0, 60)}" → isSubscription=${analysis.isSubscription}, service=${analysis.serviceName}, amount=${analysis.amount}${err ? `, ERROR: ${err}` : ""}`);
+        // Pre-process: count how many emails come from each sender domain
+        const senderCounts: Record<string, number> = {};
+        for (const msg of messages) {
+          const sender = (msg.payload?.headers || []).find((h: any) => h.name === "From")?.value || "";
+          const domainMatch = sender.match(/@([\w.-]+)/);
+          const domain = domainMatch ? domainMatch[1].toLowerCase() : "unknown";
+          senderCounts[domain] = (senderCounts[domain] || 0) + 1;
         }
 
-        if (!analysis.isSubscription) {
-          if (!process.env.ANTHROPIC_API_KEY) apiErrors++;
-          continue;
-        }
+        for (const msg of messages) {
+          const headers = msg.payload?.headers || [];
+          const subject = headers.find((h: any) => h.name === "Subject")?.value || "";
+          const sender = headers.find((h: any) => h.name === "From")?.value || "";
+          const dateStr = headers.find((h: any) => h.name === "Date")?.value || "";
+          let date: string;
+          try { date = new Date(dateStr).toISOString().split("T")[0]; } catch { date = new Date().toISOString().split("T")[0]; }
+          const existing = await ParsedEmail.findOne({ subject, date, userId });
+          if (existing) { skippedExisting++; continue; }
 
-        await ParsedEmail.create({
-          userId, gmailMessageId: msg.id || null, subject, sender, date,
-          detectedService: analysis.serviceName,
-          detectedAmount: analysis.amount,
-          detectedCycle: analysis.billingCycle,
-          detectedCurrency: analysis.currency,
-          imported: 0,
-        });
-        newDetected++;
+          const domainMatch = sender.match(/@([\w.-]+)/);
+          const domain = domainMatch ? domainMatch[1].toLowerCase() : "unknown";
+          const senderFrequency = senderCounts[domain] || 1;
+
+          const bodyText = extractBodyText(msg.payload);
+          const analysis = await analyzeEmailWithClaude(subject, sender, bodyText, senderFrequency);
+
+          if (debugSamples.length < 3) {
+            const err = (analysis as any)._error;
+            debugSamples.push(`"${subject.substring(0, 60)}" → isSubscription=${analysis.isSubscription}, service=${analysis.serviceName}, amount=${analysis.amount}${err ? `, ERROR: ${err}` : ""}`);
+          }
+
+          if (!analysis.isSubscription) continue;
+
+          await ParsedEmail.create({
+            userId, gmailMessageId: msg.id || null, subject, sender, date,
+            detectedService: analysis.serviceName,
+            detectedAmount: analysis.amount,
+            detectedCycle: analysis.billingCycle,
+            detectedCurrency: analysis.currency,
+            imported: 0,
+          });
+          newDetected++;
+        }
       }
       return res.json({
-        scanned: messages.length, newDetected, skippedExisting,
+        scanned: totalScanned, newDetected, skippedExisting,
         hasApiKey: !!process.env.ANTHROPIC_API_KEY,
         debug: debugSamples,
       });
     } catch (err: any) { return res.status(500).json({ error: err.message }); }
   }
 
-  // POST /api/gmail?action=disconnect
+  // POST /api/gmail?action=disconnect&email=xxx
   if (action === "disconnect" && req.method === "POST") {
     const user = verifyAuth(req);
     if (!user) return res.status(401).json({ message: "Unauthorized" });
+    const emailToDisconnect = req.query.email as string | undefined;
     try {
       await connectDB();
-      const token = await GoogleToken.findOne({ userId: user.googleId });
-      if (token) {
+      const query: any = { userId: user.googleId };
+      if (emailToDisconnect) query.email = emailToDisconnect;
+      const tokens = await GoogleToken.find(query);
+      for (const token of tokens) {
         try { await fetch(`https://oauth2.googleapis.com/revoke?token=${token.accessToken}`, { method: "POST" }); } catch {}
-        await GoogleToken.deleteMany({ userId: user.googleId });
       }
+      await GoogleToken.deleteMany(query);
       return res.json({ success: true });
     } catch (err: any) { return res.status(500).json({ error: err.message }); }
   }

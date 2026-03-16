@@ -73,7 +73,7 @@ export type InsertParsedEmail = z.infer<typeof insertParsedEmailSchema>;
 // Gmail integration types
 export interface GmailStatus {
   connected: boolean;
-  email?: string;
+  accounts: string[];
 }
 
 export interface GmailScanResult {
