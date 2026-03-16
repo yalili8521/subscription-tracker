@@ -55,7 +55,7 @@ const parsedEmailSchema = new Schema(
 const ParsedEmail = mongoose.models.ParsedEmail || mongoose.model("ParsedEmail", parsedEmailSchema);
 
 const Subscription = mongoose.models.Subscription || mongoose.model("Subscription", new Schema(
-  { userId: { type: String, required: true, index: true }, name: { type: String, required: true }, amount: { type: Number, required: true }, currency: { type: String, default: "USD" }, billingCycle: { type: String, required: true }, category: { type: String, required: true }, nextPaymentDate: { type: String, required: true }, color: { type: String, default: "#01696F" }, icon: { type: String, default: "credit-card" }, status: { type: String, default: "active" }, notes: { type: String, default: null }, source: { type: String, default: "manual" }, sourceEmailId: { type: String, default: null }, sourceEmailUrl: { type: String, default: null } },
+  { userId: { type: String, required: true, index: true }, name: { type: String, required: true }, amount: { type: Number, required: true }, currency: { type: String, default: "USD" }, billingCycle: { type: String, required: true }, category: { type: String, required: true }, nextPaymentDate: { type: String, required: true }, color: { type: String, default: "#01696F" }, icon: { type: String, default: "credit-card" }, status: { type: String, default: "active" }, notes: { type: String, default: null }, source: { type: String, default: "manual" }, sourceEmailId: { type: String, default: null }, sourceEmailUrl: { type: String, default: null }, sourceEmailSubject: { type: String, default: null }, sourceEmailSender: { type: String, default: null }, sourceEmailDate: { type: String, default: null } },
   toJsonOpts
 ));
 
@@ -114,6 +114,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         source: "email",
         sourceEmailId: id,
         sourceEmailUrl: gmailUrl,
+        sourceEmailSubject: email.subject,
+        sourceEmailSender: email.sender,
+        sourceEmailDate: email.date,
       });
 
       await ParsedEmail.findOneAndUpdate({ _id: id, userId }, { imported: 1 });

@@ -24,6 +24,9 @@ export interface Subscription {
   notes: string | null;
   source: string;
   sourceEmailUrl: string | null;
+  sourceEmailSubject: string | null;
+  sourceEmailSender: string | null;
+  sourceEmailDate: string | null;
 }
 
 export const insertSubscriptionSchema = z.object({

@@ -397,6 +397,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
               debugSamples.push(`"${m.subject.substring(0, 60)}" → sub=${analysis.isSubscription}, svc=${analysis.serviceName}, amt=${analysis.amount}, body=${m.bodyText.length}${err ? `, ERR: ${err}` : ""}`);
             }
             if (!analysis.isSubscription) continue;
+
+            // Deduplicate: if a newer email for the same service already exists, skip this one
+            if (analysis.serviceName) {
+              const existing = await ParsedEmail.findOne({ userId, detectedService: analysis.serviceName, date: { $gt: m.date } });
+              if (existing) continue;
+              // Remove older email for the same service (keep only latest)
+              await ParsedEmail.deleteMany({ userId, detectedService: analysis.serviceName, imported: 0, date: { $lt: m.date } });
+            }
+
             await ParsedEmail.create({
               userId, gmailMessageId: m.msg.id || null, gmailThreadId: m.msg.threadId || null, rfcMessageId: m.rfcMessageId,
               gmailAccount: tokenDoc.email, subject: m.subject, sender: m.sender, date: m.date,

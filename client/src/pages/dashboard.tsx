@@ -383,6 +383,18 @@ export default function Dashboard() {
                           {sub.billingCycle}
                         </span>
                       </div>
+                      {sub.sourceEmailSubject && (
+                        <a
+                          href={sub.sourceEmailUrl || undefined}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-1.5 mt-1 text-xs text-muted-foreground hover:text-foreground transition-colors truncate"
+                        >
+                          <MailIcon className="w-3 h-3 shrink-0" />
+                          <span className="truncate">{sub.sourceEmailSubject}</span>
+                          {sub.sourceEmailDate && <span className="shrink-0">· {sub.sourceEmailDate}</span>}
+                        </a>
+                      )}
                     </div>
                     <div className="text-right shrink-0">
                       <p className="text-sm font-semibold tabular-nums">

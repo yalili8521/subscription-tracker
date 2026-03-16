@@ -52,6 +52,9 @@ const subscriptionSchema = new Schema(
     source: { type: String, default: "manual" },
     sourceEmailId: { type: String, default: null },
     sourceEmailUrl: { type: String, default: null },
+    sourceEmailSubject: { type: String, default: null },
+    sourceEmailSender: { type: String, default: null },
+    sourceEmailDate: { type: String, default: null },
   },
   {
     timestamps: false,
