@@ -7,6 +7,8 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import { useEffect, useState } from "react";
+
+import { getGmailUrl } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Mail,
@@ -270,7 +272,7 @@ export default function EmailsPage() {
                       />
                     )}
                     <a
-                      href={email.subject ? `https://mail.google.com/mail/#search/${encodeURIComponent(email.subject)}` : undefined}
+                      href={getGmailUrl(email.subject, email.gmailMessageId)}
                       target="_blank"
                       rel="noopener noreferrer"
                       className={`flex items-center gap-3 flex-1 min-w-0 ${email.gmailThreadId || email.gmailMessageId ? "cursor-pointer" : ""}`}
