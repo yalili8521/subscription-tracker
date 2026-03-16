@@ -67,6 +67,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
     // GET /api/emails — list all parsed emails
     if (!action && req.method === "GET") {
+      // Auto-fix: reset imported flag on emails whose subscription was deleted
+      const importedEmails = await ParsedEmail.find({ userId, imported: 1 });
+      for (const email of importedEmails) {
+        const linkedSub = await Subscription.findOne({ userId, sourceEmailId: email._id.toString() });
+        if (!linkedSub) {
+          // Also check old-style imports (before sourceEmailId existed)
+          const nameMatch = await Subscription.findOne({ userId, source: "email", name: email.detectedService });
+          if (!nameMatch) {
+            await ParsedEmail.findOneAndUpdate({ _id: email._id }, { imported: 0 });
+          }
+        }
+      }
       const emails = await ParsedEmail.find({ userId }).sort({ _id: 1 });
       return res.json(emails.map((e) => e.toJSON()));
     }
