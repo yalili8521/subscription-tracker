@@ -130,6 +130,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.json({ success: true });
     }
 
+    // POST /api/emails?action=clearall — delete all parsed emails for user
+    if (action === "clearall" && req.method === "POST") {
+      const result = await ParsedEmail.deleteMany({ userId });
+      return res.json({ success: true, deleted: result.deletedCount });
+    }
+
     return res.status(400).json({ message: "Invalid request" });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });
