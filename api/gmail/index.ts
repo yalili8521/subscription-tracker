@@ -285,7 +285,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const fullText = subject + " " + bodyText;
 
         const detectedAmount = detectAmount(fullText);
-        const detectedCycle = detectCycle(fullText) || "monthly";
+        const detectedCycle = detectCycle(fullText);
 
         await ParsedEmail.create({ userId, gmailMessageId: msg.id || null, subject, sender, date, detectedService: detectService(sender, subject), detectedAmount, detectedCycle, imported: 0 });
         newDetected++;

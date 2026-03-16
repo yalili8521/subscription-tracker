@@ -298,16 +298,12 @@ export default function EmailsPage() {
                   </a>
                   <div className="text-right shrink-0 flex items-center gap-3">
                     <div>
-                      {email.detectedAmount != null && (
-                        <p className="text-sm font-semibold tabular-nums">
-                          ${email.detectedAmount.toFixed(2)}
-                        </p>
-                      )}
-                      {email.detectedCycle && (
-                        <Badge variant="secondary" className="text-xs">
-                          {email.detectedCycle}
-                        </Badge>
-                      )}
+                      <p className="text-sm font-semibold tabular-nums">
+                        {email.detectedAmount != null ? `$${email.detectedAmount.toFixed(2)}` : "$ —"}
+                      </p>
+                      <Badge variant="secondary" className="text-xs">
+                        {email.detectedCycle || "unknown"}
+                      </Badge>
                     </div>
                     <Button
                       size="sm"
