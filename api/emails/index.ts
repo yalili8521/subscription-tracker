@@ -100,6 +100,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       return res.status(201).json(sub.toJSON());
     }
 
+    // POST /api/emails?action=reset&id=xxx — reset imported flag
+    if (action === "reset" && req.method === "POST") {
+      const { id } = req.query;
+      if (typeof id !== "string") return res.status(400).json({ message: "Missing id" });
+      await ParsedEmail.findOneAndUpdate({ _id: id, userId }, { imported: 0 });
+      return res.json({ success: true });
+    }
+
     return res.status(400).json({ message: "Invalid request" });
   } catch (err: any) {
     return res.status(500).json({ error: err.message });

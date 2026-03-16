@@ -90,6 +90,14 @@ export default function EmailsPage() {
     },
   });
 
+  const resetMutation = useMutation({
+    mutationFn: (id: string) =>
+      apiRequest("POST", `/api/emails?action=reset&id=${id}`),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/emails"] });
+    },
+  });
+
   const importMutation = useMutation({
     mutationFn: (id: string) =>
       apiRequest("POST", `/api/emails?action=import&id=${id}`),
@@ -364,9 +372,15 @@ export default function EmailsPage() {
                       </p>
                     </div>
                   </a>
-                  <Badge variant="secondary" className="text-xs shrink-0">
-                    Imported
-                  </Badge>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-xs text-muted-foreground shrink-0"
+                    onClick={() => resetMutation.mutate(email.id)}
+                    disabled={resetMutation.isPending}
+                  >
+                    Undo import
+                  </Button>
                 </CardContent>
               </Card>
             ))}

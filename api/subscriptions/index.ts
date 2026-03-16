@@ -118,12 +118,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (req.method === "DELETE") {
         const sub = await Subscription.findOneAndDelete({ _id: id, userId });
         if (!sub) return res.status(404).json({ message: "Not found" });
-        // If this was imported from email, reset the email's imported flag so it can be re-imported
-        if (sub.source === "email" && sub.notes) {
-          const subjectMatch = sub.notes.match(/^Imported from email: (.+)$/);
-          if (subjectMatch) {
-            await ParsedEmail.updateMany({ userId, subject: subjectMatch[1], imported: 1 }, { imported: 0 });
-          }
+        // If this was imported from email, reset matching emails' imported flag
+        if (sub.source === "email") {
+          await ParsedEmail.updateMany({ userId, detectedService: sub.name, imported: 1 }, { imported: 0 });
         }
         return res.json({ success: true });
       }
