@@ -50,6 +50,7 @@ const subscriptionSchema = new Schema(
     status: { type: String, default: "active" },
     notes: { type: String, default: null },
     source: { type: String, default: "manual" },
+    sourceEmailId: { type: String, default: null },
   },
   {
     timestamps: false,
@@ -118,9 +119,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       if (req.method === "DELETE") {
         const sub = await Subscription.findOneAndDelete({ _id: id, userId });
         if (!sub) return res.status(404).json({ message: "Not found" });
-        // If this was imported from email, reset matching emails' imported flag
-        if (sub.source === "email") {
-          await ParsedEmail.updateMany({ userId, detectedService: sub.name, imported: 1 }, { imported: 0 });
+        // If this was imported from email, reset the linked email's imported flag
+        if (sub.source === "email" && sub.sourceEmailId) {
+          await ParsedEmail.findOneAndUpdate({ _id: sub.sourceEmailId, userId }, { imported: 0 });
         }
         return res.json({ success: true });
       }
