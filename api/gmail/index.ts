@@ -127,8 +127,34 @@ interface EmailAnalysis {
 
 const DEFAULT_ANALYSIS: EmailAnalysis = { isSubscription: false, serviceName: null, amount: null, currency: null, billingCycle: null };
 
+function redactText(text: string): string {
+  return text
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[redacted-email]")
+    .replace(/\b\d{10,19}\b/g, "[redacted-number]")
+    .replace(/\b\d{1,2}[/-]\d{1,2}[/-]\d{2,4}\b/g, "[redacted-date]")
+    .replace(/\b\d{3,4}\b/g, "[redacted-short-number]");
+}
+
+function buildBodySignals(bodyText: string): string[] {
+  const lines = bodyText
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const signalRegex = /(receipt|invoice|billing|renewal|subscription|membership|charged|amount|total|payment|monthly|yearly|weekly|quarterly|plan|next bill|autopay|due)/i;
+  const selected = lines
+    .filter((line) => signalRegex.test(line) || /[$€£¥]|\b(?:USD|EUR|GBP|CAD|AUD|JPY|INR)\b/i.test(line))
+    .slice(0, 12)
+    .map((line) => redactText(line).substring(0, 180));
+
+  return selected;
+}
+
 function buildPrompt(subject: string, sender: string, bodyText: string, senderFrequency: number): string {
-  const truncatedBody = bodyText.substring(0, 8000);
+  const senderDomainMatch = sender.match(/@([\w.-]+)/);
+  const senderDomain = senderDomainMatch ? senderDomainMatch[1].toLowerCase() : "unknown";
+  const bodySignals = buildBodySignals(bodyText);
+  const safeSubject = redactText(subject).substring(0, 200);
   const frequencyHint = senderFrequency > 1
     ? `\n\nNote: This sender has sent ${senderFrequency} billing-related emails in the last 90 days, which strongly suggests a recurring subscription.`
     : "";
@@ -136,10 +162,11 @@ function buildPrompt(subject: string, sender: string, bodyText: string, senderFr
   return `You are analyzing an email to determine if it represents a charge or receipt for a subscription or recurring service. Read carefully.
 
 <email>
-From: ${sender}
-Subject: ${subject}
+Sender domain: ${senderDomain}
+Subject: ${safeSubject}
 
-${truncatedBody}
+Relevant redacted lines:
+${bodySignals.length > 0 ? bodySignals.map((line) => `- ${line}`).join("\n") : "- [no relevant billing lines found]"}
 </email>${frequencyHint}
 
 Respond with ONLY a JSON object, nothing else:
