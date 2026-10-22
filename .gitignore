@@ -8,3 +8,6 @@ subtracker.db-shm
 .env.local
 
 .vercel
+
+# local Claude Code settings
+.claude/
