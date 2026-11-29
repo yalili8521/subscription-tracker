@@ -1,5 +1,5 @@
 // Writes one immutable audit_log row. Call it inside the same transaction as the write it describes.
-import type { Queryable } from "./db";
+import type { Queryable } from "./db.js";
 
 export type AuditAction =
   | "scan.started" | "scan.finished"

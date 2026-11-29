@@ -2,11 +2,11 @@
 import type pg from "pg";
 import crypto from "crypto";
 import { z } from "zod";
-import { HttpError, withTransaction, type Queryable } from "./db";
-import { writeAudit } from "./audit";
-import { type AnalysisResult, BILLING_CYCLES, type BillingCycle } from "./analysis";
-import { evaluate, nextPaymentFrom, CREATION_RULES, HARD_RULES, type Verdict } from "./guardrails";
-import { activeSubscriptionsFor, rowToSubscription, type Subscription } from "./subscriptions";
+import { HttpError, withTransaction, type Queryable } from "./db.js";
+import { writeAudit } from "./audit.js";
+import { type AnalysisResult, BILLING_CYCLES, type BillingCycle } from "./analysis.js";
+import { evaluate, nextPaymentFrom, CREATION_RULES, HARD_RULES, type Verdict } from "./guardrails.js";
+import { activeSubscriptionsFor, rowToSubscription, type Subscription } from "./subscriptions.js";
 
 export interface ProposedSubscription {
   name: string;

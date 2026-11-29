@@ -1,13 +1,13 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import crypto from "crypto";
-import { verifyAuth, requestId, TOKEN_SECRET } from "../_lib/auth";
-import { encrypt, decrypt } from "../_lib/crypto";
-import { getPool } from "../_lib/db";
-import { writeAudit } from "../_lib/audit";
-import { analyzeEmail } from "../_lib/analysis";
-import { senderDomain } from "../_lib/redact";
-import { createProposal, idempotencyKey, type SourceEmail } from "../_lib/proposals";
-import { normaliseName } from "../_lib/guardrails";
+import { verifyAuth, requestId, TOKEN_SECRET } from "../_lib/auth.js";
+import { encrypt, decrypt } from "../_lib/crypto.js";
+import { getPool } from "../_lib/db.js";
+import { writeAudit } from "../_lib/audit.js";
+import { analyzeEmail } from "../_lib/analysis.js";
+import { senderDomain } from "../_lib/redact.js";
+import { createProposal, idempotencyKey, type SourceEmail } from "../_lib/proposals.js";
+import { normaliseName } from "../_lib/guardrails.js";
 
 const SCAN_COOLDOWN_MS = 60 * 1000; // 1 minute between scans
 const GMAIL_QUERY = 'subject:(receipt OR invoice OR payment OR billing OR subscription OR "payment confirmation" OR renewal OR charged) newer_than:90d';
