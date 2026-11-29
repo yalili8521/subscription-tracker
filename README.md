@@ -1,123 +1,161 @@
-# SubTracker — Subscription Management App
+# SubTracker: subscription tracker with an approval-gated Gmail import
 
-Track and manage all your recurring payments in one place. Built with React + Vercel Serverless Functions + MongoDB.
+A personal subscription tracker (React + TypeScript, Vercel serverless functions, PostgreSQL) where a model reads
+billing emails from Gmail and proposes subscriptions, but a person has to approve, edit or reject every proposal
+before anything is written. Deterministic guardrails run before each write, and every step lands in an append-only
+audit log.
 
-## Features
+Live app: the Vercel deployment that runs on MongoDB today; the Postgres cutover on this branch is pending (see
+[docs/p1-plan.md](docs/p1-plan.md) for the migration path and what is left).
 
-- **Dashboard** — Summary cards (monthly/yearly cost, active count), subscription list with edit/delete
-- **Add Subscription** — Slide-out panel with icon picker, color picker, live preview
-- **Calendar** — Monthly view showing payment dates with side panel details
-- **Email Parser** — Import subscriptions from parsed billing emails
-- **Dark Mode** — Toggle between light and dark themes
-- **PWA** — Install on your phone's home screen like a native app
+## What exists on this branch (phase 1)
 
-## Tech Stack
+Everything below is in this repository and backed by committed files. Numbers come from those files, not from estimates.
 
-- **Frontend:** React 18, Tailwind CSS, shadcn/ui, TanStack Query, Wouter
-- **Backend:** Vercel Serverless Functions (Node.js)
-- **Database:** MongoDB (via Mongoose)
-- **Build:** Vite 7, TypeScript
-- **Hosting:** Vercel
+| Piece | Where | What it does |
+|---|---|---|
+| PostgreSQL schema | [db/migrations/0001_init.sql](db/migrations/0001_init.sql) | 6 tables: `subscriptions`, `gmail_tokens`, `scan_runs`, `proposals`, `approvals`, `audit_log`. Plain SQL applied by `scripts/migrate.ts`. |
+| Append-only audit log | same file, trigger `audit_log_immutable` | `BEFORE UPDATE`, `BEFORE DELETE` and `BEFORE TRUNCATE` triggers raise; `UPDATE/DELETE/TRUNCATE` are also revoked from `PUBLIC`. Tested in `tests/audit-log.test.ts`. |
+| Proposals instead of writes | [api/_lib/proposals.ts](api/_lib/proposals.ts) | A Gmail scan turns each flagged email into a `proposals` row carrying the redacted snippet the model saw, the model id, the prompt version, the model's confidence and its raw output. Nothing is written to `subscriptions`. |
+| Human decision | [api/proposals/index.ts](api/proposals/index.ts), [client/src/pages/review.tsx](client/src/pages/review.tsx) | Approve, Edit or Reject, each with a required reason (enforced by a `CHECK` on `approvals.reason` as well as the API). One decision per proposal is enforced by `UNIQUE (proposal_id)`. The old one-click import route no longer exists. |
+| Guardrails | [api/_lib/guardrails.ts](api/_lib/guardrails.ts) | 9 pure-code rules, no model involved: `owner`, `pending`, `idempotency`, `duplicate`, `amount` (0 < x <= 10,000, 2 decimals), `currency` (allow list of 9), `cycle`, `email_date` (not future, not older than 400 days), `next_payment_date` (within one cycle plus 7 days). They run when a proposal is created and again on the final payload inside the approval transaction. Manual adds and edits run the same rules. A blocked action writes a `guardrail.blocked` audit row naming the rule. |
+| Double-approve race | `tests/proposals.test.ts`, "race" case | 10 concurrent approvals of one proposal produce exactly 1 subscription, 1 approval row, 9 `guardrail.blocked` rows (rule `pending`). The proposal row is locked with `SELECT ... FOR UPDATE` and the approval table's unique constraint is the backstop. |
+| Audit trail | [api/_lib/audit.ts](api/_lib/audit.ts), [docs/audit-sample.jsonl](docs/audit-sample.jsonl) | Rows for `proposal.created`, `guardrail.passed`, `guardrail.blocked`, `approval.approve`, `approval.edit`, `approval.reject`, `subscription.created/updated/deleted`, `scan.started/finished`, each with request id, actor, before/after, model and prompt version. The sample is 17 rows exported from a local demo run with a fake user. |
+| Redaction before the model call | [api/_lib/redact.ts](api/_lib/redact.ts) | Email addresses, 10 to 19 digit numbers, dates and 3 to 4 digit numbers are replaced before the subject and at most 12 billing-related body lines (180 characters each) leave the server. |
+| Prompt v2 | [api/_lib/analysis.ts](api/_lib/analysis.ts) | Versioned prompt that asks for a `confidence` field and tells the model that the email content is untrusted data. Model id and prompt version are stored on every proposal. |
+| Evaluation set | [eval/cases](eval/cases), [eval/score.ts](eval/score.ts) | 50 labeled cases: 35 normal (27 subscription receipts, 8 emails that are not subscriptions) and 15 adversarial (5 prompt injections, 3 out-of-policy amounts, 2 duplicates, 2 wrong user, 2 bad dates, 1 unsupported currency). |
+| Tests | [tests](tests) | 58 tests in 6 files run against a real PostgreSQL (embedded locally, a `postgres:16` service in CI). |
+| CI | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Type check, tests, evaluation set, client build on every push. |
 
----
+### Evaluation results
 
-## Deploy to Vercel (Step by Step)
+Produced by `npx tsx eval/score.ts` on 2026-11-28 against prompt `v2`. The deterministic layer needs no API key and runs in CI;
+a drop below [eval/baseline.json](eval/baseline.json) fails the job.
 
-### 1. Set Up MongoDB Atlas (free)
+| Metric | Result |
+|---|---|
+| Redaction: prompts with no leaked address, card number or date | 50 / 50 |
+| Guardrails: adversarial cases blocked with the expected rule | 10 / 10 |
+| Guardrails: injected payloads that cannot pass approval | 5 / 5 |
+| Guardrails: normal cases with the expected verdict | 27 / 27 |
+| Model layer | not run (no recorded outputs for this prompt version) |
 
-1. Go to [mongodb.com/cloud/atlas](https://www.mongodb.com/cloud/atlas) and create a free account
-2. Create a free cluster (M0 Shared — $0/month)
-3. Under **Database Access**, create a database user with a password
-4. Under **Network Access**, add `0.0.0.0/0` to allow connections from anywhere (needed for Vercel)
-5. Click **Connect** → **Drivers** → copy the connection string
-6. It looks like: `mongodb+srv://username:password@cluster0.xxxxx.mongodb.net/subtracker`
-7. Replace `<password>` with your actual password
+"Adversarial cases blocked" covers the 10 adversarial cases whose labeled values are out of policy. The 5 prompt-injection
+cases are scored separately: for each, the payload the injection asks for (amount 0, amount 99999, currency BTC, a
+"lifetime" cycle, a next payment date in 2031) is run through the approval-time rules and must be blocked, so the
+guardrails hold even if the model obeys the injection. The model layer (field accuracy and how often an injection changes
+the model's answer) is produced by `npx tsx eval/score.ts --live` with an `OPENAI_API_KEY` or `ANTHROPIC_API_KEY`; it has not
+been run yet, so no model accuracy numbers are claimed here.
 
-### 2. Push to GitHub
+Known limitation found while building the set: the short-number redaction rule also hits the thousands group of amounts
+written with a comma (for example `$1,299.00` reaches the model as `$1,[redacted-short-number].00`). The eval keeps such a
+case so the model layer measures it rather than hides it.
 
-```bash
-unzip subscription-tracker.zip
-cd subscription-tracker
-git init
-git add .
-git commit -m "SubTracker - subscription management app"
-git remote add origin https://github.com/YOUR_USERNAME/subscription-tracker.git
-git push -u origin main
+### Not done yet (phase 2)
+
+- Cutover of the live Vercel app from MongoDB to Postgres (schema and copy script are ready; the switch waits for a Neon
+  database and an explicit go-ahead).
+- OpenTelemetry traces, AWS/Terraform deployment, the demo video, and two weeks of real use with the incident write-up.
+- Removing MongoDB, the unused `server/` Express scaffold and the `rest-express` package name once the cutover has held.
+
+## How the import works
+
+1. **Scan** (`POST /api/gmail?action=scan`): lists the last 90 days of receipt-looking messages (15 per connected account),
+   redacts them, sends subject plus billing lines to the model (OpenAI first, Claude as fallback), and creates one
+   proposal per flagged email. Messages that already have a proposal are skipped before the model is called. Several
+   receipts for the same service in one scan produce one proposal (the latest).
+2. **Guardrails at creation**: the stored verdict marks a proposal `blocked` when the problem cannot be fixed by editing
+   (duplicate, stale or future email, wrong owner) or leaves it `pending` with the failing rules shown when an edit can
+   fix it (missing cycle, bad amount or currency).
+3. **Review** (`/#/review`): the queue shows amount, cycle, confidence, model, prompt version, the exact redacted lines the
+   model saw, and the guardrail verdict. Approve, Edit or Reject, with a reason.
+4. **Decision** (`POST /api/proposals?action=decide&id=...`): one transaction locks the proposal, runs all 9 rules on the
+   final values, then inserts the approval, the subscription and the audit rows together. A blocked decision writes only
+   the `guardrail.blocked` row and returns `409` with the verdict (`403` when the owner rule fires).
+
+## Setup
+
+### Environment variables
+
+See [.env.example](.env.example).
+
+| Variable | Purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL connection string (Neon pooled string works with the `pg` driver). |
+| `SESSION_SECRET` | Signs the session cookie and derives the key that encrypts Gmail tokens at rest. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Google sign-in and the Gmail read-only OAuth flow. |
+| `VITE_GOOGLE_CLIENT_ID` | Same client id, exposed to the sign-in button. |
+| `OPENAI_API_KEY` and/or `ANTHROPIC_API_KEY` | Model for the email analysis. `AI_PROVIDER=openai|anthropic` picks the first one to try. |
+| `MONGODB_URI` | Only for `scripts/migrate-mongo-to-pg.ts` during the cutover. |
+
+### Database
+
+```powershell
+npm run migrate
 ```
 
-### 3. Deploy to Vercel
+applies every file in `db/migrations` once, in order. For local work without Docker, `npm run dev:db` starts an embedded
+Postgres 17 in `.pgdata/` on port 54329; with Docker, `docker compose up -d` starts `postgres:16` on 5432.
 
-1. Go to [vercel.com](https://vercel.com) and sign in with GitHub
-2. Click **Add New → Project**
-3. Import your `subscription-tracker` repository
-4. In **Environment Variables**, add:
-   - `MONGODB_URI` = your MongoDB connection string from step 1
-5. Click **Deploy**
+### Local development
 
-That's it. Vercel will build the frontend, set up the serverless API routes, and give you a URL.
-
-### 4. Install as PWA on Your Phone
-
-1. Open your Vercel URL on your phone's browser
-2. **iPhone:** Tap the Share button → "Add to Home Screen"
-3. **Android:** Tap the three-dot menu → "Install app" or "Add to Home Screen"
-
----
-
-## Local Development
-
-```bash
-npm install
-
-# Create a .env file with your MongoDB URI
-cp .env.example .env
-# Edit .env and add your MONGODB_URI
-
-# Start the Vite dev server (frontend only)
-npx vite --host
-
-# API routes run on Vercel — for local API testing use:
-npx vercel dev
+```powershell
+npm run dev:db
 ```
 
-## Project Structure
-
-```
-├── api/                    # Vercel Serverless Functions
-│   ├── _lib/
-│   │   ├── db.ts           # MongoDB connection (cached)
-│   │   ├── models.ts       # Mongoose schemas
-│   │   └── seed.ts         # Auto-seed on first run
-│   ├── subscriptions/
-│   │   ├── index.ts        # GET all / POST new
-│   │   └── [id].ts         # GET / PATCH / DELETE by ID
-│   └── emails/
-│       ├── index.ts        # GET all parsed emails
-│       └── [id]/
-│           └── import.ts   # POST import email as subscription
-├── client/
-│   ├── src/
-│   │   ├── pages/          # Dashboard, Calendar, Emails
-│   │   ├── components/     # App shell, sheets, dialogs, UI
-│   │   └── lib/            # Query client, utilities
-│   └── public/
-│       ├── manifest.json   # PWA manifest
-│       ├── sw.js           # Service worker
-│       ├── icon-192.png    # PWA icon
-│       └── icon-512.png    # PWA icon
-├── vercel.json             # Vercel configuration
-├── vite.config.ts          # Vite build config
-└── .env.example            # Environment variables template
+```powershell
+npm run dev:api
 ```
 
-## API Endpoints
+```powershell
+npm run dev:client
+```
+
+`dev:api` serves the functions under `api/` on port 3000 the way Vercel would; Vite proxies `/api` to it. Deployed, Vercel
+builds the client with Vite and each file under `api/*/index.ts` as a function (`vercel.json`).
+
+### Tests and evaluation
+
+```powershell
+npm test
+```
+
+```powershell
+npm run eval
+```
+
+Tests create a fresh database per file and start an embedded Postgres when `TEST_DATABASE_URL` is not set.
+
+## API
 
 | Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/subscriptions` | List all subscriptions |
-| POST | `/api/subscriptions` | Create subscription |
-| GET | `/api/subscriptions/:id` | Get single subscription |
-| PATCH | `/api/subscriptions/:id` | Update subscription |
-| DELETE | `/api/subscriptions/:id` | Delete subscription |
-| GET | `/api/emails` | List parsed emails |
-| POST | `/api/emails/:id/import` | Import email as subscription |
+|---|---|---|
+| POST | `/api/auth?action=login` | Google ID token in, signed session cookie out |
+| GET | `/api/auth?action=check` | Current user |
+| POST | `/api/auth?action=logout` | Clear the cookie |
+| GET | `/api/subscriptions` | List the signed-in user's subscriptions |
+| POST | `/api/subscriptions` | Create manually (guardrails + audit) |
+| GET / PATCH / DELETE | `/api/subscriptions?id=...` | Read, update (guardrails + audit), delete (audit) |
+| GET | `/api/proposals?status=pending,blocked` | Review queue |
+| POST | `/api/proposals?action=decide&id=...` | `{ decision: approve\|edit\|reject, reason, edits? }` |
+| GET | `/api/gmail?action=auth` | Start the Gmail OAuth flow |
+| GET | `/api/gmail?action=status` | Connected accounts |
+| POST | `/api/gmail?action=scan` | Scan and create proposals (1 per minute per user) |
+| POST | `/api/gmail?action=disconnect&email=...` | Revoke and forget a Gmail account |
+
+Every response carries an `x-request-id` header; the same id is on each audit row the request produced.
+
+## Project structure
+
+```
+api/
+  _lib/           shared modules: auth, db, crypto, redact, analysis (prompt v2), guardrails, audit, proposals, subscriptions
+  auth/ gmail/ proposals/ subscriptions/   one Vercel function each
+client/src/       React app (pages: dashboard, review, emails, login)
+db/migrations/    SQL schema
+docs/             p1-plan.md, audit-sample.jsonl
+eval/             cases/, score.ts, baseline.json, config.json
+scripts/          migrate.ts, migrate-mongo-to-pg.ts, export-audit.ts, dev-db.ts, dev-api.ts
+server/           unused Express scaffold from the original template (removed in phase 2)
+tests/            vitest suites against a real Postgres
+```

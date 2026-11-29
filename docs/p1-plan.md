@@ -1,6 +1,6 @@
 # P1 phase 1 plan: approval-gated subscription import
 
-Status: draft for review, 2026-11-28. Branch `claude/p1-review-queue-e564a3`.
+Status: approved by iii on 2026-11-28 (hosted Postgres: Neon). Branch `claude/p1-review-queue-e564a3`. Phase 1 commits are on the branch; the Postgres cutover of the live app is the next step.
 
 ## What the repo does today
 
