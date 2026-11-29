@@ -11,6 +11,10 @@ Track and manage all your recurring payments in one place. Built with React + Ve
 - **Dark Mode** — Toggle between light and dark themes
 - **PWA** — Install on your phone's home screen like a native app
 
+### Google sign-in, Gmail import and AI parsing
+
+Sign-in is Google only: the login page renders a Google Sign-In button and posts the ID token to `/api/auth?action=login`, which verifies it with `google-auth-library` and sets an HMAC-signed `auth_token` cookie; all API routes check that cookie. On the Emails page you can connect one or more Gmail accounts through Google OAuth (`/api/gmail?action=auth`, scope `gmail.readonly`, tokens stored encrypted in MongoDB) and run a scan (`/api/gmail?action=scan`, one per minute) that reads recent billing-related messages, sends each redacted email to OpenAI (`gpt-4o`) or Anthropic Claude to decide whether it is a subscription receipt and extract service, amount and cycle, and lists the detections as parsed emails you can import one by one. This needs `SESSION_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`, `VITE_GOOGLE_CLIENT_ID` and `OPENAI_API_KEY` or `ANTHROPIC_API_KEY` (`AI_PROVIDER` picks one); see `.env.example`.
+
 ## Tech Stack
 
 - **Frontend:** React 18, Tailwind CSS, shadcn/ui, TanStack Query, Wouter
@@ -28,7 +32,7 @@ Track and manage all your recurring payments in one place. Built with React + Ve
 1. Go to [mongodb.com/cloud/atlas](https://www.mongodb.com/cloud/atlas) and create a free account
 2. Create a free cluster (M0 Shared — $0/month)
 3. Under **Database Access**, create a database user with a password
-4. Under **Network Access**, add `0.0.0.0/0` to allow connections from anywhere (needed for Vercel)
+4. Under **Network Access**, allow your own IP, or `0.0.0.0/0` for a throwaway demo database
 5. Click **Connect** → **Drivers** → copy the connection string
 6. It looks like: `mongodb+srv://username:password@cluster0.xxxxx.mongodb.net/subtracker`
 7. Replace `<password>` with your actual password
@@ -52,6 +56,8 @@ git push -u origin main
 3. Import your `subscription-tracker` repository
 4. In **Environment Variables**, add:
    - `MONGODB_URI` = your MongoDB connection string from step 1
+   - `SESSION_SECRET` = any long random string (the API refuses to start without it)
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` and `VITE_GOOGLE_CLIENT_ID` from `.env.example` (sign-in is Google only)
 5. Click **Deploy**
 
 That's it. Vercel will build the frontend, set up the serverless API routes, and give you a URL.
