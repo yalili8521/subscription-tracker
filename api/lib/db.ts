@@ -1,6 +1,10 @@
 // PostgreSQL connection shared by the serverless functions. One pool per warm instance.
 import pg from "pg";
 
+// DATE columns come back as "YYYY-MM-DD" strings, NUMERIC as JS numbers (amounts fit comfortably).
+pg.types.setTypeParser(1082, (v) => v);
+pg.types.setTypeParser(1700, (v) => parseFloat(v));
+
 export type Queryable = Pick<pg.Pool, "query"> | Pick<pg.PoolClient, "query">;
 
 declare global {
@@ -36,5 +40,12 @@ export async function withTransaction<T>(pool: pg.Pool, fn: (client: pg.PoolClie
     throw err;
   } finally {
     client.release();
+  }
+}
+
+/** Thrown by the service layer; handlers map it to an HTTP status. */
+export class HttpError extends Error {
+  constructor(public status: number, message: string, public body: Record<string, unknown> = {}) {
+    super(message);
   }
 }

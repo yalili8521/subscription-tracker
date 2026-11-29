@@ -127,7 +127,7 @@ const RULES: Record<RuleId, (ctx: GuardrailContext, today: Date) => RuleResult> 
     if (a == null || !Number.isFinite(a)) return { rule: "amount", ok: false, detail: "amount is missing" };
     if (a <= 0) return { rule: "amount", ok: false, detail: "amount must be greater than 0" };
     if (a > MAX_AMOUNT) return { rule: "amount", ok: false, detail: `amount ${a} exceeds the ${MAX_AMOUNT} per-charge limit` };
-    if (Math.round(a * 100) !== a * 100) return { rule: "amount", ok: false, detail: "amount has more than 2 decimals" };
+    if (Math.abs(a * 100 - Math.round(a * 100)) > 1e-6) return { rule: "amount", ok: false, detail: "amount has more than 2 decimals" };
     return { rule: "amount", ok: true, detail: `amount ${a} is within policy` };
   },
 
