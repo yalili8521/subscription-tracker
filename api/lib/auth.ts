@@ -1,8 +1,11 @@
-import type { VercelRequest } from "@vercel/node";
+import type { VercelRequest, VercelResponse } from "@vercel/node";
 import crypto from "crypto";
 
-const TOKEN_SECRET = process.env.SESSION_SECRET || process.env.APP_PASSWORD;
-if (!TOKEN_SECRET) throw new Error("SESSION_SECRET environment variable is required");
+const secret = process.env.SESSION_SECRET || process.env.APP_PASSWORD;
+if (!secret) throw new Error("SESSION_SECRET environment variable is required");
+export const TOKEN_SECRET: string = secret;
+
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 export interface AuthUser {
   googleId: string;
@@ -43,13 +46,15 @@ export function verifyAuth(req: VercelRequest): AuthUser | null {
   }
 
   const expected = crypto.createHmac("sha256", TOKEN_SECRET).update(decoded).digest("hex");
-  try { if (!crypto.timingSafeEqual(Buffer.from(signature, "hex"), Buffer.from(expected, "hex"))) return null; } catch { return null; }
+  try {
+    if (!crypto.timingSafeEqual(Buffer.from(signature, "hex"), Buffer.from(expected, "hex"))) return null;
+  } catch {
+    return null;
+  }
 
   try {
     const data = JSON.parse(decoded);
-    // Check 30-day expiry
-    if (Date.now() - data.ts > 30 * 24 * 60 * 60 * 1000) return null;
-    // Must have googleId
+    if (Date.now() - data.ts > THIRTY_DAYS_MS) return null;
     if (!data.googleId) return null;
     return {
       googleId: data.googleId,
@@ -60,4 +65,12 @@ export function verifyAuth(req: VercelRequest): AuthUser | null {
   } catch {
     return null;
   }
+}
+
+/** One id per request, echoed in the response header and written on every audit row. */
+export function requestId(req: VercelRequest, res: VercelResponse): string {
+  const incoming = req.headers["x-request-id"];
+  const id = typeof incoming === "string" && /^[\w-]{8,64}$/.test(incoming) ? incoming : crypto.randomUUID();
+  res.setHeader("x-request-id", id);
+  return id;
 }

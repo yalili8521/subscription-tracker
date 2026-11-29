@@ -3,7 +3,7 @@
     "client/src/**/*",
     "shared/**/*",
     "server/**/*",
-    "api/lib/db.ts",
+    "api/lib/**/*",
     "scripts/**/*",
     "tests/**/*"
   ],
