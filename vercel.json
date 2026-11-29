@@ -4,7 +4,7 @@
   "framework": null,
   "functions": {
     "api/**/*.ts": {
-      "includeFiles": "api/lib/**"
+      "includeFiles": "api/_lib/**"
     }
   },
   "rewrites": [

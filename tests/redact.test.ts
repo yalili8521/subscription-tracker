@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { redactText, buildBodySignals, MAX_SIGNAL_LINES, MAX_LINE_LENGTH } from "../api/lib/redact";
-import { buildPrompt, parseAnalysisResponse, PROMPT_VERSION } from "../api/lib/analysis";
+import { redactText, buildBodySignals, MAX_SIGNAL_LINES, MAX_LINE_LENGTH } from "../api/_lib/redact";
+import { buildPrompt, parseAnalysisResponse, PROMPT_VERSION } from "../api/_lib/analysis";
 
 describe("redactText", () => {
   it("removes email addresses", () => {

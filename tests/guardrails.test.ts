@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { evaluate, nextPaymentFrom, CREATION_RULES, type GuardrailContext } from "../api/lib/guardrails";
+import { evaluate, nextPaymentFrom, CREATION_RULES, type GuardrailContext } from "../api/_lib/guardrails";
 
 const today = new Date("2026-11-28T12:00:00Z");
 

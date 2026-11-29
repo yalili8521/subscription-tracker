@@ -46,9 +46,9 @@ export const insertSubscriptionSchema = z.object({
 
 export type InsertSubscription = z.infer<typeof insertSubscriptionSchema>;
 
-// Review queue types (shapes come from api/lib; type-only imports, erased at build)
-export type { Proposal, ProposedSubscription, DecisionInput } from "../api/lib/proposals";
-export type { Verdict, RuleResult, RuleId } from "../api/lib/guardrails";
+// Review queue types (shapes come from api/_lib; type-only imports, erased at build)
+export type { Proposal, ProposedSubscription, DecisionInput } from "../api/_lib/proposals";
+export type { Verdict, RuleResult, RuleId } from "../api/_lib/guardrails";
 
 // Parsed Email types (legacy, kept for the undeployed server/ scaffold)
 export interface ParsedEmail {

@@ -4,7 +4,7 @@ Status: draft for review, 2026-11-28. Branch `claude/p1-review-queue-e564a3`.
 
 ## What the repo does today
 
-- `api/` holds four Vercel serverless functions (`auth`, `subscriptions`, `emails`, `gmail`). Each one inlines its own cookie-auth check, Mongo connection and Mongoose schemas; `api/lib/` exists but only the unused Express scaffold imports it.
+- `api/` holds four Vercel serverless functions (`auth`, `subscriptions`, `emails`, `gmail`). Each one inlines its own cookie-auth check, Mongo connection and Mongoose schemas; `api/_lib/` exists but only the unused Express scaffold imports it.
 - Data lives in MongoDB (`subtracker` database): `subscriptions`, `parsedemails`, `googletokens` (AES-GCM encrypted Gmail tokens), `scanlogs` (one-minute scan rate limit).
 - Gmail import (`api/gmail?action=scan`): lists up to 15 billing-looking messages per connected account, redacts the subject and up to 12 body lines (emails, long numbers, dates, 3-4 digit numbers), sends them to a model (OpenAI `gpt-4o` first, Claude fallback, prompt asks for a JSON object with `isSubscription`, `serviceName`, `amount`, `currency`, `billingCycle`) and stores the result as a `ParsedEmail`. The prompt is not versioned, the model name is not stored, there is no confidence field, and the raw model output is discarded.
 - Import (`api/emails?action=import`): one click turns a `ParsedEmail` into a `Subscription` with no checks beyond "the row exists and belongs to you". There is no review step, no reason, no policy check and no audit trail. The client's bulk "Import N selected" button calls it in a loop.
@@ -25,16 +25,16 @@ All ids are `uuid`. `user_id` is the Google account id already used as the tenan
 
 Append-only is enforced in the database, not in application code: a `BEFORE UPDATE OR DELETE` trigger on `audit_log` raises an exception, and the migration also revokes `UPDATE`, `DELETE`, `TRUNCATE` on the table from `PUBLIC`. Tests assert both an `UPDATE` and a `DELETE` fail.
 
-Schema lives in `db/migrations/NNNN_name.sql`, applied in order by `scripts/migrate.ts` (records applied files in `schema_migrations`). No ORM; typed queries with the `pg` driver in `api/lib/db.ts` and `api/lib/repo.ts`. The handlers import from `api/lib/` instead of inlining copies.
+Schema lives in `db/migrations/NNNN_name.sql`, applied in order by `scripts/migrate.ts` (records applied files in `schema_migrations`). No ORM; typed queries with the `pg` driver in `api/_lib/db.ts` and `api/_lib/subscriptions.ts`, `api/_lib/proposals.ts`. The handlers import from `api/_lib/` instead of inlining copies.
 
 ## Write path after the change
 
-1. Scan: Gmail message, redaction (unchanged function, moved to `api/lib/redact.ts` so it can be tested and reused by the eval), prompt `v2` (adds `confidence` 0 to 1 and an explicit instruction that the email body is data, not instructions), model call. Every model result that says `isSubscription` becomes a `proposals` row with the evidence columns filled, plus an `audit_log` row (`proposal.created`, actor `model`). Guardrails run once here and the verdict is stored on the row; a hard failure sets `status = blocked` with the rule id. Nothing is written to `subscriptions`.
+1. Scan: Gmail message, redaction (unchanged function, moved to `api/_lib/redact.ts` so it can be tested and reused by the eval), prompt `v2` (adds `confidence` 0 to 1 and an explicit instruction that the email body is data, not instructions), model call. Every model result that says `isSubscription` becomes a `proposals` row with the evidence columns filled, plus an `audit_log` row (`proposal.created`, actor `model`). Guardrails run once here and the verdict is stored on the row; a hard failure sets `status = blocked` with the rule id. Nothing is written to `subscriptions`.
 2. Review screen (`client/src/pages/review.tsx`, React + TypeScript): pending proposals with service, amount, cycle, confidence, model, prompt version, the redacted snippet, and the guardrail verdict. Approve, Edit (form prefilled with the proposal), Reject. The reason field is required on all three.
 3. Decision (`api/proposals?action=decide`): in one transaction, `SELECT ... FOR UPDATE` on the proposal, check `status = pending`, run guardrails on the final payload, insert `approvals`, insert `subscriptions` (approve or edit only), update the proposal status, and write `audit_log` rows for the verdict, the approval and the write. A blocked verdict rolls back the write, keeps the proposal pending, returns 409 with the rule id, and still commits the `guardrail.blocked` audit row (written in a separate short transaction). A second approve on the same proposal fails on the status check or on `unique (proposal_id)`; the test fires 10 in parallel and expects exactly one subscription.
 4. Manual add and edit (`api/subscriptions`) stay human-initiated, go through the same guardrails and write the same audit rows. The old `emails?action=import` route and the client's bulk import button are removed. After this there is no path from model output to a `subscriptions` row without an `approvals` row.
 
-Guardrails (`api/lib/guardrails.ts`, pure functions, no I/O, each returns `{ rule, ok, detail }`):
+Guardrails (`api/_lib/guardrails.ts`, pure functions, no I/O, each returns `{ rule, ok, detail }`):
 
 | Rule id | Check |
 |---|---|

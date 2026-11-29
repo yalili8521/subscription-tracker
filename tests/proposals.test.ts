@@ -1,10 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
-import "../api/lib/db";
+import "../api/_lib/db";
 import { createTestDb, type TestDb } from "./helpers/db";
-import { createProposal, decideProposal, listProposals, type SourceEmail } from "../api/lib/proposals";
-import { createSubscription, listSubscriptions } from "../api/lib/subscriptions";
-import type { AnalysisResult } from "../api/lib/analysis";
-import { HttpError } from "../api/lib/db";
+import { createProposal, decideProposal, listProposals, type SourceEmail } from "../api/_lib/proposals";
+import { createSubscription, listSubscriptions } from "../api/_lib/subscriptions";
+import type { AnalysisResult } from "../api/_lib/analysis";
+import { HttpError } from "../api/_lib/db";
 
 let db: TestDb;
 beforeAll(async () => { db = await createTestDb(); });

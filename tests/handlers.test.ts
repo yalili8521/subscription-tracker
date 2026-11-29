@@ -2,8 +2,8 @@
 import { describe, it, expect, beforeAll, afterAll } from "vitest";
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { createTestDb, type TestDb } from "./helpers/db";
-import { createSessionToken } from "../api/lib/auth";
-import { createProposal } from "../api/lib/proposals";
+import { createSessionToken } from "../api/_lib/auth";
+import { createProposal } from "../api/_lib/proposals";
 import proposalsHandler from "../api/proposals/index";
 import subscriptionsHandler from "../api/subscriptions/index";
 
