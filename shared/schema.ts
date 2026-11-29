@@ -27,6 +27,7 @@ export interface Subscription {
   sourceEmailSubject: string | null;
   sourceEmailSender: string | null;
   sourceEmailDate: string | null;
+  proposalId?: string | null;
 }
 
 export const insertSubscriptionSchema = z.object({
@@ -45,7 +46,11 @@ export const insertSubscriptionSchema = z.object({
 
 export type InsertSubscription = z.infer<typeof insertSubscriptionSchema>;
 
-// Parsed Email types
+// Review queue types (shapes come from api/lib; type-only imports, erased at build)
+export type { Proposal, ProposedSubscription, DecisionInput } from "../api/lib/proposals";
+export type { Verdict, RuleResult, RuleId } from "../api/lib/guardrails";
+
+// Parsed Email types (legacy, kept for the undeployed server/ scaffold)
 export interface ParsedEmail {
   id: string;
   userId: string;
@@ -88,5 +93,8 @@ export interface GmailStatus {
 
 export interface GmailScanResult {
   scanned: number;
-  newDetected: number;
+  proposed: number;
+  blocked: number;
+  skipped: number;
+  errors: string[];
 }

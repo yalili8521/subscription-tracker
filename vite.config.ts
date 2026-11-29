@@ -18,6 +18,9 @@ export default defineConfig({
     emptyOutDir: true,
   },
   server: {
+    proxy: {
+      "/api": process.env.API_PROXY || "http://localhost:3000",
+    },
     fs: {
       strict: true,
       deny: ["**/.*"],

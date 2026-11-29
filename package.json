@@ -9,7 +9,10 @@
     "start": "cross-env NODE_ENV=production node dist/index.cjs",
     "check": "tsc",
     "test": "vitest run",
-    "migrate": "tsx scripts/migrate.ts"
+    "migrate": "tsx scripts/migrate.ts",
+    "dev:db": "tsx scripts/dev-db.ts",
+    "dev:api": "tsx scripts/dev-api.ts",
+    "dev:client": "vite"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",
