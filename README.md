@@ -56,7 +56,7 @@ case so the model layer measures it rather than hides it.
 - Cutover of the live Vercel app from MongoDB to Postgres (schema and copy script are ready; the switch waits for a Neon
   database and an explicit go-ahead).
 - OpenTelemetry traces, AWS/Terraform deployment, the demo video, and two weeks of real use with the incident write-up.
-- Removing MongoDB, the unused `server/` Express scaffold and the `rest-express` package name once the cutover has held.
+- Removing MongoDB and the unused `server/` Express scaffold once the cutover has held.
 
 ## How the import works
 

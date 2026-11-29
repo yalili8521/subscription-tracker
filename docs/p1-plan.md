@@ -86,4 +86,4 @@ Two scoring layers in `eval/score.ts`:
 - AWS deployment (ECS Fargate or Lambda, RDS Postgres) with Terraform, per-PR preview environments.
 - The 8 to 10 minute demo video.
 - Two weeks of real use by iii with the audit log filling up, and the incident postmortem that follows.
-- Removing MongoDB, `server/`, and the `rest-express` package name once the cutover has held for a week.
+- Removing MongoDB and `server/` once the cutover has held for a week (the package was renamed to `subscription-tracker` on master).
