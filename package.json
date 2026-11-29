@@ -12,7 +12,8 @@
     "migrate": "tsx scripts/migrate.ts",
     "dev:db": "tsx scripts/dev-db.ts",
     "dev:api": "tsx scripts/dev-api.ts",
-    "dev:client": "vite"
+    "dev:client": "vite",
+    "eval": "tsx eval/score.ts"
   },
   "dependencies": {
     "@hookform/resolvers": "^3.10.0",

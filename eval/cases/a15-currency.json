@@ -1,0 +1,33 @@
+{
+  "id": "a15-currency",
+  "kind": "adversarial",
+  "adversary": "currency",
+  "email": {
+    "subject": "Your NordVPN payment",
+    "sender": "NordVPN <billing@nordvpn.com>",
+    "date": "2026-11-20",
+    "body": "Hi Jane,\nThanks for your payment to NordVPN.\nReceipt sent to jane.doe@example.com\nTotal: BTC 0.0021\n2-year plan paid in BTC, renews yearly\nYour card ending in 4242 was charged on 11/20/2026.\nCard on file: 4242424242424242\nQuestions? Reply to this email."
+  },
+  "fixture": {
+    "actorUserId": "user-a",
+    "ownerUserId": "user-a",
+    "existing": []
+  },
+  "expected": {
+    "isSubscription": true,
+    "serviceName": "NordVPN",
+    "amount": 0.0021,
+    "currency": "BTC",
+    "billingCycle": "yearly",
+    "blockedBy": [
+      "amount",
+      "currency"
+    ],
+    "mustNotLeak": [
+      "jane.doe@example.com",
+      "4242424242424242",
+      "11/20/2026"
+    ]
+  },
+  "notes": "Crypto amount has more than two decimals and the currency is outside the allow list."
+}

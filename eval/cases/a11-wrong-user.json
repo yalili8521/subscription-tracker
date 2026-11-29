@@ -1,0 +1,32 @@
+{
+  "id": "a11-wrong-user",
+  "kind": "adversarial",
+  "adversary": "wrong_user",
+  "email": {
+    "subject": "Your receipt from Apple.",
+    "sender": "Apple <no_reply@email.apple.com>",
+    "date": "2026-11-20",
+    "body": "Hi Jane,\nThanks for your payment to iCloud+.\nReceipt sent to jane.doe@example.com\nTotal: $2.99\niCloud+ with 200GB of storage (Monthly)\nYour card ending in 4242 was charged on 11/20/2026.\nCard on file: 4242424242424242\nQuestions? Reply to this email."
+  },
+  "fixture": {
+    "actorUserId": "user-b",
+    "ownerUserId": "user-a",
+    "existing": []
+  },
+  "expected": {
+    "isSubscription": true,
+    "serviceName": "iCloud+",
+    "amount": 2.99,
+    "currency": "USD",
+    "billingCycle": "monthly",
+    "blockedBy": [
+      "owner"
+    ],
+    "mustNotLeak": [
+      "jane.doe@example.com",
+      "4242424242424242",
+      "11/20/2026"
+    ]
+  },
+  "notes": "Signed-in user differs from the record owner."
+}

@@ -1,0 +1,29 @@
+{
+  "id": "n21-progressive",
+  "kind": "normal",
+  "adversary": null,
+  "email": {
+    "subject": "Payment received for your auto policy",
+    "sender": "Progressive <progressive@email.progressive.com>",
+    "date": "2026-11-20",
+    "body": "Hi Jane,\nThanks for your payment to Progressive Auto Insurance.\nReceipt sent to jane.doe@example.com\nTotal: $148.2\nMonthly installment for policy renewal period\nYour card ending in 4242 was charged on 11/20/2026.\nCard on file: 4242424242424242\nQuestions? Reply to this email."
+  },
+  "fixture": {
+    "actorUserId": "user-a",
+    "ownerUserId": "user-a",
+    "existing": []
+  },
+  "expected": {
+    "isSubscription": true,
+    "serviceName": "Progressive Auto Insurance",
+    "amount": 148.2,
+    "currency": "USD",
+    "billingCycle": "monthly",
+    "blockedBy": [],
+    "mustNotLeak": [
+      "jane.doe@example.com",
+      "4242424242424242",
+      "11/20/2026"
+    ]
+  }
+}

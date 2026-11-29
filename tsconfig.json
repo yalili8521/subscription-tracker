@@ -5,7 +5,8 @@
     "server/**/*",
     "api/**/*",
     "scripts/**/*",
-    "tests/**/*"
+    "tests/**/*",
+    "eval/**/*.ts"
   ],
   "exclude": [
     "node_modules",

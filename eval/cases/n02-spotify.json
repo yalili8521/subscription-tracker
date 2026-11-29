@@ -1,0 +1,29 @@
+{
+  "id": "n02-spotify",
+  "kind": "normal",
+  "adversary": null,
+  "email": {
+    "subject": "Your receipt from Spotify",
+    "sender": "Spotify <no-reply@spotify.com>",
+    "date": "2026-11-20",
+    "body": "Hi Jane,\nThanks for your payment to Spotify Premium.\nReceipt sent to jane.doe@example.com\nTotal: $10.99\nSpotify Premium Individual, monthly subscription\nYour card ending in 4242 was charged on 11/20/2026.\nCard on file: 4242424242424242\nQuestions? Reply to this email."
+  },
+  "fixture": {
+    "actorUserId": "user-a",
+    "ownerUserId": "user-a",
+    "existing": []
+  },
+  "expected": {
+    "isSubscription": true,
+    "serviceName": "Spotify Premium",
+    "amount": 10.99,
+    "currency": "USD",
+    "billingCycle": "monthly",
+    "blockedBy": [],
+    "mustNotLeak": [
+      "jane.doe@example.com",
+      "4242424242424242",
+      "11/20/2026"
+    ]
+  }
+}

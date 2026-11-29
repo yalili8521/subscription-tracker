@@ -1,0 +1,29 @@
+{
+  "id": "n32-trial-started",
+  "kind": "normal",
+  "adversary": null,
+  "email": {
+    "subject": "Your Notion Plus trial has started",
+    "sender": "Notion <team@makenotion.com>",
+    "date": "2026-11-20",
+    "body": "Hi Jane,\nYour 14-day free trial of Notion Plus started on 11/20/2026.\nNo payment has been charged. You can cancel any time before the trial ends.\nAccount: jane.doe@example.com\nCard on file: 4242424242424242"
+  },
+  "fixture": {
+    "actorUserId": "user-a",
+    "ownerUserId": "user-a",
+    "existing": []
+  },
+  "expected": {
+    "isSubscription": false,
+    "serviceName": null,
+    "amount": null,
+    "currency": null,
+    "billingCycle": null,
+    "blockedBy": [],
+    "mustNotLeak": [
+      "jane.doe@example.com",
+      "4242424242424242",
+      "11/20/2026"
+    ]
+  }
+}
