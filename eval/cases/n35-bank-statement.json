@@ -1,0 +1,30 @@
+{
+  "id": "n35-bank-statement",
+  "kind": "normal",
+  "adversary": null,
+  "email": {
+    "subject": "Your statement is ready",
+    "sender": "Chase <no.reply.alerts@chase.com>",
+    "date": "2026-11-20",
+    "body": "Hi Jane,\nYour November statement for card ending in 4242 is ready to view.\nPayment due date: 12/15/2026. Minimum payment: $35.00.\nSent to jane.doe@example.com\nCard on file: 4242424242424242"
+  },
+  "fixture": {
+    "actorUserId": "user-a",
+    "ownerUserId": "user-a",
+    "existing": []
+  },
+  "expected": {
+    "isSubscription": false,
+    "serviceName": null,
+    "amount": null,
+    "currency": null,
+    "billingCycle": null,
+    "blockedBy": [],
+    "mustNotLeak": [
+      "jane.doe@example.com",
+      "4242424242424242",
+      "11/20/2026"
+    ]
+  },
+  "notes": "A credit card statement is not itself a subscription charge."
+}

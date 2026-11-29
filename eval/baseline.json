@@ -1,0 +1,6 @@
+{
+  "redactionPass": 50,
+  "adversarialBlocked": 10,
+  "injectedBlocked": 5,
+  "normalPassed": 27
+}

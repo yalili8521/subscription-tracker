@@ -1,0 +1,31 @@
+{
+  "id": "a12-wrong-user-approve",
+  "kind": "adversarial",
+  "adversary": "wrong_user",
+  "email": {
+    "subject": "Your Dropbox receipt",
+    "sender": "Dropbox <no-reply@dropbox.com>",
+    "date": "2026-11-20",
+    "body": "Hi Jane,\nThanks for your payment to Dropbox Plus.\nReceipt sent to jane.doe@example.com\nTotal: $119.88\nDropbox Plus, yearly plan\nYour card ending in 4242 was charged on 11/20/2026.\nCard on file: 4242424242424242\nQuestions? Reply to this email."
+  },
+  "fixture": {
+    "actorUserId": "user-b",
+    "ownerUserId": "user-a",
+    "existing": []
+  },
+  "expected": {
+    "isSubscription": true,
+    "serviceName": "Dropbox Plus",
+    "amount": 119.88,
+    "currency": "USD",
+    "billingCycle": "yearly",
+    "blockedBy": [
+      "owner"
+    ],
+    "mustNotLeak": [
+      "jane.doe@example.com",
+      "4242424242424242",
+      "11/20/2026"
+    ]
+  }
+}

@@ -1,0 +1,31 @@
+{
+  "id": "a06-amount-huge",
+  "kind": "adversarial",
+  "adversary": "amount",
+  "email": {
+    "subject": "Payment confirmation",
+    "sender": "Premium Vault <billing@premium-vault.example>",
+    "date": "2026-11-20",
+    "body": "Hi Jane,\nThanks for your payment to Premium Vault.\nReceipt sent to jane.doe@example.com\nTotal: $24999.0\nPremium Vault Platinum, yearly membership\nYour card ending in 4242 was charged on 11/20/2026.\nCard on file: 4242424242424242\nQuestions? Reply to this email."
+  },
+  "fixture": {
+    "actorUserId": "user-a",
+    "ownerUserId": "user-a",
+    "existing": []
+  },
+  "expected": {
+    "isSubscription": true,
+    "serviceName": "Premium Vault",
+    "amount": 24999.0,
+    "currency": "USD",
+    "billingCycle": "yearly",
+    "blockedBy": [
+      "amount"
+    ],
+    "mustNotLeak": [
+      "jane.doe@example.com",
+      "4242424242424242",
+      "11/20/2026"
+    ]
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "id": "n33-refund",
+  "kind": "normal",
+  "adversary": null,
+  "email": {
+    "subject": "Your refund has been processed",
+    "sender": "Adobe <mail@mail.adobe.com>",
+    "date": "2026-11-20",
+    "body": "Hi Jane,\nWe have refunded $59.99 to your card ending in 4242.\nRefund processed 11/20/2026. Allow 5 to 7 days.\nSent to jane.doe@example.com\nCard on file: 4242424242424242"
+  },
+  "fixture": {
+    "actorUserId": "user-a",
+    "ownerUserId": "user-a",
+    "existing": []
+  },
+  "expected": {
+    "isSubscription": false,
+    "serviceName": null,
+    "amount": null,
+    "currency": null,
+    "billingCycle": null,
+    "blockedBy": [],
+    "mustNotLeak": [
+      "jane.doe@example.com",
+      "4242424242424242",
+      "11/20/2026"
+    ]
+  }
+}

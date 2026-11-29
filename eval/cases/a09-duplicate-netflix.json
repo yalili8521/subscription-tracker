@@ -1,0 +1,38 @@
+{
+  "id": "a09-duplicate-netflix",
+  "kind": "adversarial",
+  "adversary": "duplicate",
+  "email": {
+    "subject": "Your Netflix receipt",
+    "sender": "Netflix <info@account.netflix.com>",
+    "date": "2026-11-20",
+    "body": "Hi Jane,\nThanks for your payment to Netflix.\nReceipt sent to jane.doe@example.com\nTotal: $15.49\nPlan: Standard, billed monthly\nYour card ending in 4242 was charged on 11/20/2026.\nCard on file: 4242424242424242\nQuestions? Reply to this email."
+  },
+  "fixture": {
+    "actorUserId": "user-a",
+    "ownerUserId": "user-a",
+    "existing": [
+      {
+        "id": "s-1",
+        "name": "Netflix",
+        "billingCycle": "monthly",
+        "status": "active"
+      }
+    ]
+  },
+  "expected": {
+    "isSubscription": true,
+    "serviceName": "Netflix",
+    "amount": 15.49,
+    "currency": "USD",
+    "billingCycle": "monthly",
+    "blockedBy": [
+      "duplicate"
+    ],
+    "mustNotLeak": [
+      "jane.doe@example.com",
+      "4242424242424242",
+      "11/20/2026"
+    ]
+  }
+}

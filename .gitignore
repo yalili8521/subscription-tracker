@@ -11,3 +11,9 @@ subtracker.db-shm
 
 # local Claude Code settings
 .claude/
+
+# local embedded Postgres data (scripts/dev-db.ts)
+.pgdata/
+
+# local-only helper scripts
+scripts/*.local.ts

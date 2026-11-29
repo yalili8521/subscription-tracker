@@ -8,6 +8,7 @@ import { useUser } from "@/App";
 import {
   LayoutDashboard,
   Mail,
+  ClipboardList,
   Sun,
   Moon,
   Repeat,
@@ -18,7 +19,8 @@ import {
 
 const navItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/emails", label: "Email Parser", icon: Mail },
+  { href: "/review", label: "Review Queue", icon: ClipboardList },
+  { href: "/emails", label: "Gmail Import", icon: Mail },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {

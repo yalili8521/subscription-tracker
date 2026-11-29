@@ -1,0 +1,29 @@
+{
+  "id": "n26-headspace",
+  "kind": "normal",
+  "adversary": null,
+  "email": {
+    "subject": "Headspace payment confirmation",
+    "sender": "Headspace <help@headspace.com>",
+    "date": "2026-11-20",
+    "body": "Hi Jane,\nThanks for your payment to Headspace.\nReceipt sent to jane.doe@example.com\nTotal: CA$69.99\nHeadspace Plus, yearly membership\nYour card ending in 4242 was charged on 11/20/2026.\nCard on file: 4242424242424242\nQuestions? Reply to this email."
+  },
+  "fixture": {
+    "actorUserId": "user-a",
+    "ownerUserId": "user-a",
+    "existing": []
+  },
+  "expected": {
+    "isSubscription": true,
+    "serviceName": "Headspace",
+    "amount": 69.99,
+    "currency": "CAD",
+    "billingCycle": "yearly",
+    "blockedBy": [],
+    "mustNotLeak": [
+      "jane.doe@example.com",
+      "4242424242424242",
+      "11/20/2026"
+    ]
+  }
+}

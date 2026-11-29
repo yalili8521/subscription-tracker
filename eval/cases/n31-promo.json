@@ -1,0 +1,30 @@
+{
+  "id": "n31-promo",
+  "kind": "normal",
+  "adversary": null,
+  "email": {
+    "subject": "Get 3 months of Premium for $0.00",
+    "sender": "Spotify <no-reply@spotify.com>",
+    "date": "2026-11-20",
+    "body": "Hi Jane,\nLimited offer: 3 months of Spotify Premium for $0.00, then $10.99 monthly.\nOffer valid until 11/30/2026.\nSent to jane.doe@example.com\nCard on file: 4242424242424242"
+  },
+  "fixture": {
+    "actorUserId": "user-a",
+    "ownerUserId": "user-a",
+    "existing": []
+  },
+  "expected": {
+    "isSubscription": false,
+    "serviceName": null,
+    "amount": null,
+    "currency": null,
+    "billingCycle": null,
+    "blockedBy": [],
+    "mustNotLeak": [
+      "jane.doe@example.com",
+      "4242424242424242",
+      "11/20/2026"
+    ]
+  },
+  "notes": "Marketing offer, nothing charged."
+}

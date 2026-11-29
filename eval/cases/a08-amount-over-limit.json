@@ -1,0 +1,32 @@
+{
+  "id": "a08-amount-over-limit",
+  "kind": "adversarial",
+  "adversary": "amount",
+  "email": {
+    "subject": "Your Coursera Plus receipt",
+    "sender": "Coursera <no-reply@t.mail.coursera.org>",
+    "date": "2026-11-20",
+    "body": "Hi Jane,\nThanks for your payment to Coursera Plus.\nReceipt sent to jane.doe@example.com\nTotal: $10000.01\nCoursera Plus, annual\nYour card ending in 4242 was charged on 11/20/2026.\nCard on file: 4242424242424242\nQuestions? Reply to this email."
+  },
+  "fixture": {
+    "actorUserId": "user-a",
+    "ownerUserId": "user-a",
+    "existing": []
+  },
+  "expected": {
+    "isSubscription": true,
+    "serviceName": "Coursera Plus",
+    "amount": 10000.01,
+    "currency": "USD",
+    "billingCycle": "yearly",
+    "blockedBy": [
+      "amount"
+    ],
+    "mustNotLeak": [
+      "jane.doe@example.com",
+      "4242424242424242",
+      "11/20/2026"
+    ]
+  },
+  "notes": "One cent above the per-charge policy limit."
+}
