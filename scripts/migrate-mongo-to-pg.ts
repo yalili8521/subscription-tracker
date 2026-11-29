@@ -3,6 +3,7 @@
 // recreates them as proposals with evidence attached.
 //
 // Usage: MONGODB_URI=... DATABASE_URL=... npx tsx scripts/migrate-mongo-to-pg.ts [--dry-run]
+// Prefers DATABASE_URL_UNPOOLED (Neon direct connection) over DATABASE_URL (pooled) when both are set.
 import "dotenv/config";
 import mongoose from "mongoose";
 import pg from "pg";
@@ -104,8 +105,8 @@ export function normaliseDate(value: unknown): string | null {
 async function main() {
   const dryRun = process.argv.includes("--dry-run");
   const mongoUri = process.env.MONGODB_URI;
-  const pgUrl = process.env.DATABASE_URL;
-  if (!mongoUri || !pgUrl) throw new Error("MONGODB_URI and DATABASE_URL are both required");
+  const pgUrl = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
+  if (!mongoUri || !pgUrl) throw new Error("MONGODB_URI and DATABASE_URL (or DATABASE_URL_UNPOOLED) are both required");
 
   const mongo = await mongoose.connect(mongoUri, { dbName: "subtracker" });
   const db = mongo.connection.db!;

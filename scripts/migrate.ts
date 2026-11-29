@@ -1,5 +1,7 @@
 // Applies db/migrations/*.sql in filename order, once each, inside a transaction.
 // Usage: DATABASE_URL=postgres://... npx tsx scripts/migrate.ts
+// Prefers DATABASE_URL_UNPOOLED (Neon direct connection) over DATABASE_URL (pooled) when both are set:
+// DDL and long transactions should not go through the connection pooler.
 import "dotenv/config";
 import { readdir, readFile } from "fs/promises";
 import path from "path";
@@ -46,9 +48,9 @@ export function sslFor(connectionString: string): pg.ClientConfig["ssl"] {
 
 const isMain = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const url = process.env.DATABASE_URL;
+  const url = process.env.DATABASE_URL_UNPOOLED || process.env.DATABASE_URL;
   if (!url) {
-    console.error("DATABASE_URL is not set");
+    console.error("DATABASE_URL_UNPOOLED or DATABASE_URL must be set");
     process.exit(1);
   }
   runMigrations(url)

@@ -81,7 +81,8 @@ See [.env.example](.env.example).
 
 | Variable | Purpose |
 |---|---|
-| `DATABASE_URL` | PostgreSQL connection string (Neon pooled string works with the `pg` driver). |
+| `DATABASE_URL` | PostgreSQL connection string used by the API at runtime (Neon pooled string works with the `pg` driver). |
+| `DATABASE_URL_UNPOOLED` | Optional. Neon direct connection string; `scripts/migrate.ts` and `scripts/migrate-mongo-to-pg.ts` prefer it over `DATABASE_URL` when set. Vercel Storage injects both. |
 | `SESSION_SECRET` | Signs the session cookie and derives the key that encrypts Gmail tokens at rest. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Google sign-in and the Gmail read-only OAuth flow. |
 | `VITE_GOOGLE_CLIENT_ID` | Same client id, exposed to the sign-in button. |
