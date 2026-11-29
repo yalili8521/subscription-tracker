@@ -1,10 +1,10 @@
 // Subscriptions table access. Every write runs the guardrails first and leaves an audit row.
 import type pg from "pg";
 import { z } from "zod";
-import { HttpError, withTransaction, type Queryable } from "./db";
-import { writeAudit } from "./audit";
-import { evaluate, type ExistingSubscription, type RuleId, type Verdict } from "./guardrails";
-import { BILLING_CYCLES } from "./analysis";
+import { HttpError, withTransaction, type Queryable } from "./db.js";
+import { writeAudit } from "./audit.js";
+import { evaluate, type ExistingSubscription, type RuleId, type Verdict } from "./guardrails.js";
+import { BILLING_CYCLES } from "./analysis.js";
 
 export interface Subscription {
   id: string;

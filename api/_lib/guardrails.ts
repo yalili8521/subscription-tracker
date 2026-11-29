@@ -1,6 +1,6 @@
 // Deterministic policy checks that run before any write. Pure functions: no I/O, no model.
 // The caller loads the facts (existing subscriptions, prior decisions) and passes them in.
-import { BILLING_CYCLES, type BillingCycle } from "./analysis";
+import { BILLING_CYCLES, type BillingCycle } from "./analysis.js";
 
 export const MAX_AMOUNT = 10_000;
 export const MAX_EMAIL_AGE_DAYS = 400;

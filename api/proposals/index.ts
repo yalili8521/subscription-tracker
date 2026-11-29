@@ -1,8 +1,8 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { verifyAuth, requestId } from "../_lib/auth";
-import { getPool, HttpError } from "../_lib/db";
-import { assertUuid } from "../_lib/subscriptions";
-import { decideProposal, decisionSchema, getProposal, listProposals, type Proposal } from "../_lib/proposals";
+import { verifyAuth, requestId } from "../_lib/auth.js";
+import { getPool, HttpError } from "../_lib/db.js";
+import { assertUuid } from "../_lib/subscriptions.js";
+import { decideProposal, decisionSchema, getProposal, listProposals, type Proposal } from "../_lib/proposals.js";
 
 const STATUSES: Proposal["status"][] = ["pending", "approved", "rejected", "blocked"];
 

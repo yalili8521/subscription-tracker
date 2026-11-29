@@ -1,6 +1,6 @@
 // The model call that turns a redacted billing email into a structured proposal.
 // The prompt is versioned; the version and the model id are stored on every proposal.
-import { buildBodySignals, redactText, senderDomain } from "./redact";
+import { buildBodySignals, redactText, senderDomain } from "./redact.js";
 
 export const PROMPT_VERSION = "v2";
 

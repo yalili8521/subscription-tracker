@@ -1,6 +1,6 @@
 // AES-256-GCM for Gmail OAuth tokens at rest. Key derived from the session secret.
 import crypto from "crypto";
-import { TOKEN_SECRET } from "./auth";
+import { TOKEN_SECRET } from "./auth.js";
 
 const ENCRYPT_KEY = crypto.createHash("sha256").update(TOKEN_SECRET).digest();
 

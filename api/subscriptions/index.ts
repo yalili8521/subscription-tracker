@@ -1,10 +1,10 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
-import { verifyAuth, requestId } from "../_lib/auth";
-import { getPool, HttpError } from "../_lib/db";
+import { verifyAuth, requestId } from "../_lib/auth.js";
+import { getPool, HttpError } from "../_lib/db.js";
 import {
   assertUuid, createSubscription, createSubscriptionSchema, deleteAllSubscriptions, deleteSubscription,
   getSubscription, listSubscriptions, updateSubscription, updateSubscriptionSchema,
-} from "../_lib/subscriptions";
+} from "../_lib/subscriptions.js";
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const user = verifyAuth(req);
