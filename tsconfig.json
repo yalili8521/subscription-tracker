@@ -3,7 +3,7 @@
     "client/src/**/*",
     "shared/**/*",
     "server/**/*",
-    "api/lib/**/*",
+    "api/**/*",
     "scripts/**/*",
     "tests/**/*"
   ],
