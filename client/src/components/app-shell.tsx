@@ -9,6 +9,7 @@ import {
   LayoutDashboard,
   Mail,
   ClipboardList,
+  Bot,
   Sun,
   Moon,
   Repeat,
@@ -21,6 +22,7 @@ const navItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/review", label: "Review Queue", icon: ClipboardList },
   { href: "/emails", label: "Gmail Import", icon: Mail },
+  { href: "/agents", label: "Agent Access", icon: Bot },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {

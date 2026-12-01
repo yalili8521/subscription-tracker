@@ -7,14 +7,15 @@ export type AuditAction =
   | "proposal.created" | "proposal.skipped"
   | "guardrail.passed" | "guardrail.blocked"
   | "approval.approve" | "approval.edit" | "approval.reject"
-  | "subscription.created" | "subscription.updated" | "subscription.deleted";
+  | "subscription.created" | "subscription.updated" | "subscription.deleted"
+  | "token.created" | "token.revoked";
 
 export interface AuditEntry {
   requestId: string;
-  actorType: "user" | "model" | "system";
+  actorType: "user" | "model" | "system" | "agent";
   actorId: string;
   action: AuditAction;
-  entityType: "proposal" | "approval" | "subscription" | "scan_run";
+  entityType: "proposal" | "approval" | "subscription" | "scan_run" | "api_token";
   entityId?: string | null;
   before?: unknown;
   after?: unknown;

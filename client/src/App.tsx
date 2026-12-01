@@ -8,6 +8,7 @@ import NotFound from "@/pages/not-found";
 import Dashboard from "@/pages/dashboard";
 import EmailsPage from "@/pages/emails";
 import ReviewPage from "@/pages/review";
+import AgentsPage from "@/pages/agents";
 import LoginPage from "@/pages/login";
 import { AppShell } from "@/components/app-shell";
 import { ThemeProvider } from "@/components/theme-provider";
@@ -32,6 +33,7 @@ function AppRouter() {
         <Route path="/" component={Dashboard} />
         <Route path="/emails" component={EmailsPage} />
         <Route path="/review" component={ReviewPage} />
+        <Route path="/agents" component={AgentsPage} />
         <Route component={NotFound} />
       </Switch>
     </AppShell>

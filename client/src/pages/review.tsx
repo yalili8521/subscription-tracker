@@ -16,7 +16,7 @@ import { useToast } from "@/hooks/use-toast";
 import { getGmailUrl } from "@/lib/utils";
 import { useState } from "react";
 import { Link } from "wouter";
-import { Check, Pencil, X, ShieldAlert, ShieldCheck, ChevronDown, Mail, Loader2, ClipboardList } from "lucide-react";
+import { Check, Pencil, X, ShieldAlert, ShieldCheck, ChevronDown, Mail, Bot, Loader2, ClipboardList } from "lucide-react";
 
 type Decision = "approve" | "edit" | "reject";
 
@@ -80,7 +80,7 @@ function Evidence({ p }: { p: Proposal }) {
       <CollapsibleTrigger asChild>
         <button className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors">
           <ChevronDown className={`w-3 h-3 transition-transform ${open ? "rotate-180" : ""}`} />
-          What the model saw ({p.redactedSnippet.length} redacted lines) · {p.model} · prompt {p.promptVersion}
+          {p.origin === "agent" ? "What the agent said" : "What the model saw"} ({p.redactedSnippet.length} redacted lines) · {p.model} · prompt {p.promptVersion}
         </button>
       </CollapsibleTrigger>
       <CollapsibleContent>
@@ -222,12 +222,15 @@ function ProposalCard({ p, onDecide }: { p: Proposal; onDecide: (p: Proposal, d:
       <CardContent className="p-4 space-y-3">
         <div className="flex items-start gap-3">
           <div className={`w-9 h-9 rounded-md flex items-center justify-center shrink-0 ${blocked ? "bg-red-500/10" : "bg-chart-4/10"}`}>
-            <Mail className={`w-4 h-4 ${blocked ? "text-red-600" : "text-chart-4"}`} />
+            {p.origin === "agent"
+              ? <Bot className={`w-4 h-4 ${blocked ? "text-red-600" : "text-chart-4"}`} />
+              : <Mail className={`w-4 h-4 ${blocked ? "text-red-600" : "text-chart-4"}`} />}
           </div>
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <p className="text-sm font-medium truncate">{p.proposed.name}</p>
               <Badge variant="secondary" className="text-xs">{p.proposed.billingCycle ?? "cycle unknown"}</Badge>
+              {p.origin === "agent" && <Badge variant="outline" className="text-xs" title="Suggested by an AI agent through the MCP endpoint, not read from an email">Proposed by agent</Badge>}
               {p.confidence != null && (
                 <Badge variant="outline" className="text-xs tabular-nums" title="The model's own confidence in its answer">
                   {Math.round(p.confidence * 100)}% confident
@@ -235,9 +238,15 @@ function ProposalCard({ p, onDecide }: { p: Proposal; onDecide: (p: Proposal, d:
               )}
               {blocked && <Badge variant="destructive" className="text-xs">Blocked</Badge>}
             </div>
-            <a href={getGmailUrl(p.emailSubject, p.gmailMessageId)} target="_blank" rel="noopener noreferrer"
-              className="text-xs text-muted-foreground truncate block hover:underline">{p.emailSubject}</a>
-            <p className="text-xs text-muted-foreground truncate">{p.emailSender} · {p.emailDate} · {p.gmailAccount}</p>
+            {p.origin === "agent" ? (
+              <p className="text-xs text-muted-foreground truncate">{p.emailSender} · {p.model} · {p.emailDate}</p>
+            ) : (
+              <>
+                <a href={getGmailUrl(p.emailSubject, p.gmailMessageId)} target="_blank" rel="noopener noreferrer"
+                  className="text-xs text-muted-foreground truncate block hover:underline">{p.emailSubject}</a>
+                <p className="text-xs text-muted-foreground truncate">{p.emailSender} · {p.emailDate} · {p.gmailAccount}</p>
+              </>
+            )}
           </div>
           <div className="text-right shrink-0">
             <p className="text-sm font-semibold tabular-nums">{money(p.proposed.amount, p.proposed.currency)}</p>
