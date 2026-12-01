@@ -37,5 +37,7 @@ jobs:
         run: npx vitest run
       - name: Evaluation set, deterministic layer (fails on regression against eval/baseline.json)
         run: npx tsx eval/score.ts
+      - name: Sample trace regenerates (tracing wired end to end)
+        run: npx tsx scripts/demo-trace.ts
       - name: Client build
         run: npx vite build

@@ -83,7 +83,7 @@ Two scoring layers in `eval/score.ts`:
 
 ## Left for phase 2 (deliberately out of this session)
 
-- OpenTelemetry spans on model calls, guardrail verdicts, approvals and writes, exported to a collector; trace screenshot and failure taxonomy in the README.
+- OpenTelemetry: done 2026-11-30 on branch `claude/p1-otel`. One span per HTTP request, model call, guardrail verdict, decision, transaction and audit write (`api/_lib/telemetry.ts`), OTLP/HTTP export when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, `docs/trace-sample.md` and the failure-source table in the README. Still open: point the live deployment at a hosted collector and add a screenshot from it.
 - AWS deployment (ECS Fargate or Lambda, RDS Postgres) with Terraform, per-PR preview environments.
 - The 8 to 10 minute demo video.
 - Two weeks of real use by iii with the audit log filling up, and the incident postmortem that follows.

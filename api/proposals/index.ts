@@ -3,10 +3,11 @@ import { verifyAuth, requestId } from "../_lib/auth.js";
 import { getPool, HttpError } from "../_lib/db.js";
 import { assertUuid } from "../_lib/subscriptions.js";
 import { decideProposal, decisionSchema, getProposal, listProposals, type Proposal } from "../_lib/proposals.js";
+import { traced } from "../_lib/telemetry.js";
 
 const STATUSES: Proposal["status"][] = ["pending", "approved", "rejected", "blocked"];
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+async function handler(req: VercelRequest, res: VercelResponse) {
   const user = verifyAuth(req);
   if (!user) return res.status(401).json({ message: "Unauthorized" });
   const ctx = { userId: user.googleId, requestId: requestId(req, res) };
@@ -47,3 +48,5 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({ error: "Internal server error" });
   }
 }
+
+export default traced("proposals", handler);

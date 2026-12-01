@@ -24,8 +24,9 @@ Everything below is in this repository and backed by committed files. Numbers co
 | Redaction before the model call | [api/_lib/redact.ts](api/_lib/redact.ts) | Email addresses, 10 to 19 digit numbers, dates and 3 to 4 digit numbers are replaced before the subject and at most 12 billing-related body lines (180 characters each) leave the server. |
 | Prompt v2 | [api/_lib/analysis.ts](api/_lib/analysis.ts) | Versioned prompt that asks for a `confidence` field and tells the model that the email content is untrusted data. Model id and prompt version are stored on every proposal. |
 | Evaluation set | [eval/cases](eval/cases), [eval/score.ts](eval/score.ts) | 50 labeled cases: 35 normal (27 subscription receipts, 8 emails that are not subscriptions) and 15 adversarial (5 prompt injections, 3 out-of-policy amounts, 2 duplicates, 2 wrong user, 2 bad dates, 1 unsupported currency). |
-| Tests | [tests](tests) | 58 tests in 6 files run against a real PostgreSQL (embedded locally, a `postgres:16` service in CI). |
-| CI | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Type check, tests, evaluation set, client build on every push. |
+| Traces | [api/_lib/telemetry.ts](api/_lib/telemetry.ts), [docs/trace-sample.md](docs/trace-sample.md) | One OpenTelemetry span per HTTP request, model call, guardrail verdict, decision, transaction and audit write. The root span carries the request id written on every audit row. Exported over OTLP/HTTP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Every failed span names its source: `model`, `tool`, `guardrail` or `human`. See [Traces](#traces). |
+| Tests | [tests](tests) | 65 tests in 7 files run against a real PostgreSQL (embedded locally, a `postgres:16` service in CI). |
+| CI | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Type check, tests, evaluation set, sample trace regeneration, client build on every push. |
 
 ### Evaluation results
 
@@ -51,11 +52,48 @@ Known limitation found while building the set: the short-number redaction rule a
 written with a comma (for example `$1,299.00` reaches the model as `$1,[redacted-short-number].00`). The eval keeps such a
 case so the model layer measures it rather than hides it.
 
+### Traces
+
+Every request produces one OpenTelemetry trace ([api/_lib/telemetry.ts](api/_lib/telemetry.ts)): a `SERVER` span for the
+function, then one span per model call (`model.analyze_email`, with a `gen_ai.chat` child per provider attempt carrying the
+request and response model ids and token counts), per guardrail verdict (`guardrail.evaluate`, with the rules run and the
+rules that fired), per decision (`proposal.decide`), per transaction (`db.transaction`), per audit row (`audit.write`) and,
+in a real scan, per Gmail API call (`tool.gmail.list`, `tool.gmail.get`). The root span carries the same request id that is
+written on every `audit_log` row, so a trace and its audit rows join on one key. User ids leave the server hashed; prompts,
+email text and addresses never appear on a span ([tests/telemetry.test.ts](tests/telemetry.test.ts) checks this).
+
+Spans are exported over OTLP/HTTP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (Jaeger, Grafana Tempo, Honeycomb and the
+like all accept it) and are flushed before the function returns. Without an endpoint the spans still exist in process,
+which is what the tests and the sample use.
+
+[docs/trace-sample.md](docs/trace-sample.md), with the raw spans in [docs/trace-sample.json](docs/trace-sample.json), is
+written by `npm run demo:trace`: four requests against an embedded PostgreSQL with the model provider stubbed (a scan of
+three emails, an approval, an edit blocked by the `amount` rule, a rejection). The approval request:
+
+| Span | Start (ms) | Duration (ms) | Attributes |
+|---|---:|---:|---|
+| POST /api/proposals?action=decide | 0.0 | 73.2 | http.response.status_code=200, action="decide" |
+| &nbsp;&nbsp;proposal.decide | 1.0 | 71.4 | proposal.outcome="approved", decision="approve" |
+| &nbsp;&nbsp;&nbsp;&nbsp;db.transaction | 2.0 | 71.0 | tx.outcome="commit" |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;guardrail.evaluate | 63.0 | 0.2 | guardrail.ok=true, guardrail.blocked_by=[] |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;audit.write | 67.0 | 1.4 | audit.action="guardrail.passed" |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;audit.write | 69.0 | 1.0 | audit.action="approval.approve" |
+| &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;audit.write | 70.0 | 0.7 | audit.action="subscription.created" |
+
+Any span that observed a failure carries `app.failure.source`, one of four values. The audit log records the same split:
+
+| Source | Set on | Meaning | Audit row |
+|---|---|---|---|
+| `model` | `gen_ai.chat`, `model.analyze_email` | provider error, non-2xx response, or output that does not parse | no proposal; the error is listed on `scan.finished` |
+| `tool` | `tool.gmail.list`, `tool.gmail.get` | a Gmail API call failed | the error is listed on `scan.finished` |
+| `guardrail` | `guardrail.evaluate`, `proposal.decide` | a deterministic rule blocked the write | `guardrail.blocked` with the rule |
+| `human` | `proposal.decide` | the reviewer rejected the model's proposal | `approval.reject` |
+
 ### Not done yet (phase 2)
 
 - Cutover of the live Vercel app from MongoDB to Postgres (schema and copy script are ready; the switch waits for a Neon
   database and an explicit go-ahead).
-- OpenTelemetry traces, AWS/Terraform deployment, the demo video, and two weeks of real use with the incident write-up.
+- Shipping the traces to a hosted collector from the live deployment (the code exports when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; no collector is configured yet), AWS/Terraform deployment, the demo video, and two weeks of real use with the incident write-up.
 - Removing MongoDB and the unused `server/` Express scaffold once the cutover has held.
 
 ## How the import works

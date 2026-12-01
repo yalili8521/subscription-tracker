@@ -1,5 +1,6 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import crypto from "crypto";
+import { setRequestId, setUser } from "./telemetry.js";
 
 const secret = process.env.SESSION_SECRET || process.env.APP_PASSWORD;
 if (!secret) throw new Error("SESSION_SECRET environment variable is required");
@@ -56,6 +57,7 @@ export function verifyAuth(req: VercelRequest): AuthUser | null {
     const data = JSON.parse(decoded);
     if (Date.now() - data.ts > THIRTY_DAYS_MS) return null;
     if (!data.googleId) return null;
+    setUser(data.googleId);
     return {
       googleId: data.googleId,
       email: data.email || "",
@@ -72,5 +74,6 @@ export function requestId(req: VercelRequest, res: VercelResponse): string {
   const incoming = req.headers["x-request-id"];
   const id = typeof incoming === "string" && /^[\w-]{8,64}$/.test(incoming) ? incoming : crypto.randomUUID();
   res.setHeader("x-request-id", id);
+  setRequestId(id);
   return id;
 }
