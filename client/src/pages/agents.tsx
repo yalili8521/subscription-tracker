@@ -8,7 +8,7 @@ import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Bot, Copy, KeyRound, Loader2, ShieldCheck, Trash2 } from "lucide-react";
 
 type Scope = "read" | "propose";
@@ -27,6 +27,35 @@ const SCOPE_HELP: Record<Scope, string> = {
   read: "See subscriptions, proposals, the spending summary and the audit trail",
   propose: "Add proposals to your review queue (you still approve each one)",
 };
+
+/**
+ * Copies text and reports whether it worked. The async clipboard API is refused in some contexts (embedded browsers,
+ * a page that is not focused, a denied permission), so a refused call falls back to the older selection-based copy.
+ */
+async function copyText(text: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch {
+    // fall through to the legacy path
+  }
+  try {
+    const area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.left = "-9999px";
+    document.body.appendChild(area);
+    area.select();
+    const ok = document.execCommand("copy");
+    document.body.removeChild(area);
+    return ok;
+  } catch {
+    return false;
+  }
+}
 
 function day(iso: string | null) {
   return iso ? new Date(iso).toLocaleDateString() : "never";
@@ -64,9 +93,17 @@ export default function AgentsPage() {
     onError: (err: Error) => toast({ title: "Could not revoke the token", description: err.message, variant: "destructive" }),
   });
 
-  const copy = async (text: string, what: string) => {
-    await navigator.clipboard.writeText(text);
-    toast({ title: `${what} copied` });
+  const tokenRef = useRef<HTMLElement>(null);
+  const commandRef = useRef<HTMLElement>(null);
+
+  // Always says what happened. If the browser refuses both ways of copying, the text is selected so Ctrl+C works.
+  const copy = async (text: string, what: string, el: HTMLElement | null) => {
+    if (await copyText(text)) {
+      toast({ title: `${what} copied` });
+      return;
+    }
+    if (el) window.getSelection()?.selectAllChildren(el);
+    toast({ title: "The browser blocked copying", description: `The ${what.toLowerCase()} is selected. Press Ctrl+C (Cmd+C on a Mac).`, variant: "destructive" });
   };
 
   const active = (tokens ?? []).filter((t) => !t.revokedAt);
@@ -110,13 +147,13 @@ export default function AgentsPage() {
             <p className="text-sm font-medium flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-green-600" /> Token for "{fresh.name}"</p>
             <p className="text-xs text-muted-foreground">Copy it now. It is stored only as a hash and cannot be shown again.</p>
             <div className="flex gap-2">
-              <code className="flex-1 text-xs bg-muted rounded px-2 py-2 break-all">{fresh.token}</code>
-              <Button variant="outline" size="sm" onClick={() => copy(fresh.token, "Token")}><Copy className="w-3.5 h-3.5" /></Button>
+              <code ref={tokenRef} data-testid="token-value" title="Click to select" className="flex-1 text-xs bg-muted rounded px-2 py-2 break-all select-all cursor-text">{fresh.token}</code>
+              <Button variant="outline" size="sm" aria-label="Copy token" data-testid="copy-token" onClick={() => copy(fresh.token, "Token", tokenRef.current)}><Copy className="w-3.5 h-3.5" /></Button>
             </div>
             <p className="text-xs text-muted-foreground">Add the server to Claude Code:</p>
             <div className="flex gap-2">
-              <code className="flex-1 text-xs bg-muted rounded px-2 py-2 break-all">{command}</code>
-              <Button variant="outline" size="sm" onClick={() => copy(command, "Command")}><Copy className="w-3.5 h-3.5" /></Button>
+              <code ref={commandRef} data-testid="command-value" title="Click to select" className="flex-1 text-xs bg-muted rounded px-2 py-2 break-all select-all cursor-text">{command}</code>
+              <Button variant="outline" size="sm" aria-label="Copy command" data-testid="copy-command" onClick={() => copy(command, "Command", commandRef.current)}><Copy className="w-3.5 h-3.5" /></Button>
             </div>
             <p className="text-xs text-muted-foreground">Other MCP clients: Streamable HTTP endpoint <code>{endpoint}</code> with the header <code>Authorization: Bearer &lt;token&gt;</code>.</p>
             <Button variant="ghost" size="sm" onClick={() => setFresh(null)}>Done, I saved it</Button>
