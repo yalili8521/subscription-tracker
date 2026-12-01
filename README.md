@@ -25,7 +25,8 @@ Everything below is in this repository and backed by committed files. Numbers co
 | Prompt v2 | [api/_lib/analysis.ts](api/_lib/analysis.ts) | Versioned prompt that asks for a `confidence` field and tells the model that the email content is untrusted data. Model id and prompt version are stored on every proposal. |
 | Evaluation set | [eval/cases](eval/cases), [eval/score.ts](eval/score.ts) | 50 labeled cases: 35 normal (27 subscription receipts, 8 emails that are not subscriptions) and 15 adversarial (5 prompt injections, 3 out-of-policy amounts, 2 duplicates, 2 wrong user, 2 bad dates, 1 unsupported currency). |
 | Traces | [api/_lib/telemetry.ts](api/_lib/telemetry.ts), [docs/trace-sample.md](docs/trace-sample.md) | One OpenTelemetry span per HTTP request, model call, guardrail verdict, decision, transaction and audit write. The root span carries the request id written on every audit row. Exported over OTLP/HTTP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Every failed span names its source: `model`, `tool`, `guardrail` or `human`. See [Traces](#traces). |
-| Tests | [tests](tests) | 65 tests in 7 files run against a real PostgreSQL (embedded locally, a `postgres:16` service in CI). |
+| Agent access (MCP) | [api/_lib/mcp.ts](api/_lib/mcp.ts), [api/_lib/tokens.ts](api/_lib/tokens.ts) | An MCP server at `POST /api/mcp` with five read tools and `propose_subscription`. Agents authenticate with a revocable access token and can only add proposals to the review queue; nothing they can call decides one. See [Agent access](#agent-access-mcp). |
+| Tests | [tests](tests) | 87 tests in 9 files run against a real PostgreSQL (embedded locally, a `postgres:16` service in CI). |
 | CI | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Type check, tests, evaluation set, sample trace regeneration, client build on every push. |
 
 ### Evaluation results
@@ -89,12 +90,61 @@ Any span that observed a failure carries `app.failure.source`, one of four value
 | `guardrail` | `guardrail.evaluate`, `proposal.decide` | a deterministic rule blocked the write | `guardrail.blocked` with the rule |
 | `human` | `proposal.decide` | the reviewer rejected the model's proposal | `approval.reject` |
 
+### Agent access (MCP)
+
+`POST /api/mcp` is a Model Context Protocol server ([api/_lib/mcp.ts](api/_lib/mcp.ts), [api/mcp/index.ts](api/mcp/index.ts)):
+Streamable HTTP, stateless, JSON responses, so it runs as an ordinary serverless function. An agent such as Claude Code
+connects with a personal access token and gets six tools.
+
+| Tool | Scope | What it does |
+|---|---|---|
+| `list_proposals` | read | Proposals in the review queue, optionally by status |
+| `get_proposal` | read | One proposal with its evidence, guardrail verdict and the human decision |
+| `list_subscriptions` | read | The owner's subscriptions |
+| `spending_summary` | read | Monthly and yearly cost of active subscriptions, per currency |
+| `get_audit_trail` | read | Audit rows for one proposal or subscription |
+| `propose_subscription` | propose | Adds a proposal to the review queue. Never writes a subscription |
+
+**An agent cannot decide.** There is no tool that approves, edits, rejects or deletes, and no token scope that could
+allow one: `api_tokens.scopes` has a `CHECK` that admits only `read` and `propose`
+([db/migrations/0002_agent_access.sql](db/migrations/0002_agent_access.sql)). An agent's proposal goes through the same
+guardrails as an email import, shows up in the review queue marked "Proposed by agent", and becomes a subscription
+only when a person approves it there. `propose_subscription` always answers `written: false` and says where the
+person reviews it; a blocked proposal says which rule blocked it.
+
+Tokens ([api/_lib/tokens.ts](api/_lib/tokens.ts), `/#/agents` in the app):
+
+- Shown once at creation, stored only as a sha256 hash, revocable at any time, at most 10 active per user.
+- Created and revoked only from a signed-in browser session. A token cannot manage tokens, and the session cookie is
+  not accepted by `/api/mcp`.
+- Every proposal an agent creates is audited with `actor_type = agent` and the token id as the actor. Token creation
+  and revocation are audited too, without the secret.
+- Each tool call is a `mcp.tool` span with the tool name and token id; a call refused for a missing scope is marked.
+
+Connect Claude Code (the app shows this command with the new token filled in):
+
+```
+claude mcp add --transport http subscription-tracker https://<your-domain>/api/mcp --header "Authorization: Bearer <token>"
+```
+
+Any MCP client that speaks Streamable HTTP works the same way. Because the endpoint is stateless, the client name from
+the MCP handshake is not available when a tool runs; the proposal records the first product token of the HTTP
+`User-Agent` as "proposed by" instead.
+
+Checked by [tests/mcp.test.ts](tests/mcp.test.ts) and [tests/tokens.test.ts](tests/tokens.test.ts): the tool list is exactly
+these six; reads never cross users; a read-only token cannot propose; an out-of-policy proposal cannot be approved as
+is; the same idempotency key never creates a second proposal; a real MCP client connects over HTTP with a token and
+is refused without one, with a revoked one, or with only a session cookie.
+
 ### Not done yet (phase 2)
 
 - Cutover of the live Vercel app from MongoDB to Postgres (schema and copy script are ready; the switch waits for a Neon
   database and an explicit go-ahead).
 - Shipping the traces to a hosted collector from the live deployment (the code exports when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; no collector is configured yet), AWS/Terraform deployment, the demo video, and two weeks of real use with the incident write-up.
 - Removing MongoDB and the unused `server/` Express scaffold once the cutover has held.
+- For the MCP endpoint: deploying it (migration `0002_agent_access.sql` has to be applied to the hosted database before the
+  code that reads `proposals.origin` goes live), a Claude Code plugin with a hook around `propose_subscription`, and a
+  listing in an MCP registry.
 
 ## How the import works
 
@@ -181,6 +231,9 @@ Tests create a fresh database per file and start an embedded Postgres when `TEST
 | GET | `/api/gmail?action=status` | Connected accounts |
 | POST | `/api/gmail?action=scan` | Scan and create proposals (1 per minute per user) |
 | POST | `/api/gmail?action=disconnect&email=...` | Revoke and forget a Gmail account |
+| GET / POST | `/api/tokens` | List access tokens; create one (`{ name, scopes }`, the token is in this response only) |
+| DELETE | `/api/tokens?id=...` | Revoke an access token |
+| POST | `/api/mcp` | MCP endpoint for agents, `Authorization: Bearer <token>` |
 
 Every response carries an `x-request-id` header; the same id is on each audit row the request produced.
 

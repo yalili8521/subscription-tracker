@@ -84,6 +84,7 @@ Two scoring layers in `eval/score.ts`:
 ## Left for phase 2 (deliberately out of this session)
 
 - OpenTelemetry: done 2026-11-30 on branch `claude/p1-otel`. One span per HTTP request, model call, guardrail verdict, decision, transaction and audit write (`api/_lib/telemetry.ts`), OTLP/HTTP export when `OTEL_EXPORTER_OTLP_ENDPOINT` is set, `docs/trace-sample.md` and the failure-source table in the README. Still open: point the live deployment at a hosted collector and add a screenshot from it.
+- MCP endpoint (portfolio item P3): built 2026-11-30 on branch `claude/p3-mcp`, stacked on `claude/p1-otel`. `POST /api/mcp` (Streamable HTTP, stateless), access tokens with `read` and `propose` scopes, six tools, none of which can decide a proposal; token page at `/#/agents`. Deploy order matters: apply `db/migrations/0002_agent_access.sql` to the hosted database first, because the new code selects `proposals.origin`. Still open: deploy, a Claude Code plugin with hooks, an MCP registry listing.
 - AWS deployment (ECS Fargate or Lambda, RDS Postgres) with Terraform, per-PR preview environments.
 - The 8 to 10 minute demo video.
 - Two weeks of real use by iii with the audit log filling up, and the incident postmortem that follows.

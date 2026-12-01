@@ -25,6 +25,8 @@ export interface Proposal {
   id: string;
   userId: string;
   status: "pending" | "approved" | "rejected" | "blocked";
+  /** "gmail": a model read a billing email. "agent": an agent proposed it through the MCP endpoint. */
+  origin: "gmail" | "agent";
   gmailMessageId: string | null;
   gmailThreadId: string | null;
   rfcMessageId: string | null;
@@ -45,14 +47,14 @@ export interface Proposal {
   decision: { decision: "approve" | "edit" | "reject"; reason: string; finalPayload: unknown; subscriptionId: string | null; createdAt: string } | null;
 }
 
-const PROPOSAL_COLUMNS = `p.id, p.user_id, p.status, p.gmail_message_id, p.gmail_thread_id, p.rfc_message_id, p.gmail_account,
+const PROPOSAL_COLUMNS = `p.id, p.user_id, p.status, p.origin, p.gmail_message_id, p.gmail_thread_id, p.rfc_message_id, p.gmail_account,
   p.email_subject, p.email_sender, p.email_date, p.redacted_snippet, p.model, p.prompt_version, p.confidence, p.raw_model_output,
   p.proposed, p.guardrail_verdict, p.request_id, p.created_at, p.decided_at,
   a.decision as a_decision, a.reason as a_reason, a.final_payload as a_final_payload, a.subscription_id as a_subscription_id, a.created_at as a_created_at`;
 
 function rowToProposal(r: any): Proposal {
   return {
-    id: r.id, userId: r.user_id, status: r.status, gmailMessageId: r.gmail_message_id, gmailThreadId: r.gmail_thread_id,
+    id: r.id, userId: r.user_id, status: r.status, origin: r.origin, gmailMessageId: r.gmail_message_id, gmailThreadId: r.gmail_thread_id,
     rfcMessageId: r.rfc_message_id, gmailAccount: r.gmail_account, emailSubject: r.email_subject, emailSender: r.email_sender,
     emailDate: r.email_date, redactedSnippet: r.redacted_snippet, model: r.model, promptVersion: r.prompt_version,
     confidence: r.confidence == null ? null : Number(r.confidence), rawModelOutput: r.raw_model_output, proposed: r.proposed,
@@ -86,6 +88,10 @@ export interface CreateProposalInput {
   email: SourceEmail;
   result: AnalysisResult & { snippet: string[] };
   today?: Date;
+  /** Set for proposals that come from an agent instead of an email scan. The token id is the audit actor. */
+  agent?: { tokenId: string };
+  /** Overrides the default next payment date (email date rolled forward by whole cycles). */
+  nextPaymentDate?: string;
 }
 
 export type CreateProposalResult = { status: "created"; proposal: Proposal } | { status: "skipped"; reason: "duplicate_source" | "not_subscription" };
@@ -111,12 +117,13 @@ async function createProposalInner(pool: pg.Pool, input: CreateProposalInput): P
     amount: a.amount,
     currency: a.currency,
     billingCycle: a.billingCycle,
-    nextPaymentDate: nextPaymentFrom(email.date, a.billingCycle, input.today),
+    nextPaymentDate: input.nextPaymentDate ?? nextPaymentFrom(email.date, a.billingCycle, input.today),
     category: "software",
     color: "#01696F",
     icon: "mail",
-    notes: `Imported from email: ${email.subject}`,
+    notes: input.agent ? `Proposed by agent (${email.sender})` : `Imported from email: ${email.subject}`,
   };
+  const origin = input.agent ? "agent" : "gmail";
 
   const existing = await activeSubscriptionsFor(pool, userId);
   const verdict = evaluate({
@@ -129,20 +136,20 @@ async function createProposalInner(pool: pg.Pool, input: CreateProposalInput): P
   return withTransaction(pool, async (client) => {
     const { rows } = await client.query(
       `insert into proposals (user_id, status, idempotency_key, gmail_message_id, gmail_thread_id, rfc_message_id, gmail_account,
-         email_subject, email_sender, email_date, redacted_snippet, model, prompt_version, confidence, raw_model_output, proposed, guardrail_verdict, request_id)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+         email_subject, email_sender, email_date, redacted_snippet, model, prompt_version, confidence, raw_model_output, proposed, guardrail_verdict, request_id, origin)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
        on conflict (idempotency_key) do nothing
        returning id`,
       [userId, status, idempotencyKey(userId, email), email.gmailMessageId, email.gmailThreadId, email.rfcMessageId, email.gmailAccount,
         email.subject, email.sender, email.date, result.snippet, result.model, result.promptVersion, a.confidence,
-        result.rawOutput == null ? null : JSON.stringify(result.rawOutput), JSON.stringify(proposed), JSON.stringify(verdict), requestId],
+        result.rawOutput == null ? null : JSON.stringify(result.rawOutput), JSON.stringify(proposed), JSON.stringify(verdict), requestId, origin],
     );
     if (!rows[0]) return { status: "skipped", reason: "duplicate_source" } as const;
     const id: string = rows[0].id;
     await writeAudit(client, {
-      requestId, actorType: "model", actorId: result.model, action: "proposal.created", entityType: "proposal", entityId: id,
+      requestId, actorType: input.agent ? "agent" : "model", actorId: input.agent ? input.agent.tokenId : result.model, action: "proposal.created", entityType: "proposal", entityId: id,
       after: proposed, model: result.model, promptVersion: result.promptVersion,
-      details: { confidence: a.confidence, emailDate: email.date, gmailMessageId: email.gmailMessageId, status },
+      details: { confidence: a.confidence, emailDate: email.date, gmailMessageId: email.gmailMessageId, status, origin },
     });
     await writeAudit(client, {
       requestId, actorType: "system", actorId: "guardrails", action: verdict.ok ? "guardrail.passed" : "guardrail.blocked",
@@ -236,15 +243,16 @@ async function decideProposalInner(pool: pg.Pool, ctx: { userId: string; request
     });
     if (!verdict.ok) return { kind: "blocked", verdict, proposal, final } as const;
 
-    const gmailUrl = `https://mail.google.com/mail/#search/${encodeURIComponent(proposal.emailSubject)}`;
+    const fromAgent = proposal.origin === "agent";
+    const gmailUrl = fromAgent ? null : `https://mail.google.com/mail/#search/${encodeURIComponent(proposal.emailSubject)}`;
     const sub = await client.query(
       `insert into subscriptions (user_id, name, amount, currency, billing_cycle, category, next_payment_date, color, icon, status, notes, source,
          source_email_url, source_email_subject, source_email_sender, source_email_date, proposal_id)
-       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'active', $10, 'email', $11, $12, $13, $14, $15)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'active', $10, $16, $11, $12, $13, $14, $15)
        returning id, user_id, name, amount, currency, billing_cycle, category, next_payment_date, color, icon, status, notes, source,
          source_email_url, source_email_subject, source_email_sender, source_email_date, proposal_id, created_at, updated_at`,
       [proposal.userId, final.name, final.amount, final.currency, final.billingCycle, final.category, final.nextPaymentDate, final.color, final.icon, final.notes,
-        gmailUrl, proposal.emailSubject, proposal.emailSender, proposal.emailDate, proposal.id],
+        gmailUrl, proposal.emailSubject, proposal.emailSender, proposal.emailDate, proposal.id, fromAgent ? "agent" : "email"],
     );
     const subscription = rowToSubscription(sub.rows[0]);
     await client.query(
