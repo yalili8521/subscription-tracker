@@ -8,10 +8,22 @@ import { analyzeEmail } from "../_lib/analysis.js";
 import { senderDomain } from "../_lib/redact.js";
 import { createProposal, idempotencyKey, type SourceEmail } from "../_lib/proposals.js";
 import { normaliseName } from "../_lib/guardrails.js";
+import { annotate, recordError, traced, withSpan } from "../_lib/telemetry.js";
+import { SpanKind } from "@opentelemetry/api";
 
 const SCAN_COOLDOWN_MS = 60 * 1000; // 1 minute between scans
 const GMAIL_QUERY = 'subject:(receipt OR invoice OR payment OR billing OR subscription OR "payment confirmation" OR renewal OR charged) newer_than:90d';
 const MAX_MESSAGES = 15;
+
+/** One Gmail API call in its own CLIENT span; a non-2xx answer is a tool failure. */
+function gmailFetch(name: string, url: string, accessToken: string): Promise<Response> {
+  return withSpan(name, { "http.request.method": "GET", "server.address": "www.googleapis.com" }, async (span) => {
+    const res = await fetch(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+    span.setAttribute("http.response.status_code", res.status);
+    if (!res.ok) recordError(span, new Error(`Gmail ${res.status}`), "tool");
+    return res;
+  }, SpanKind.CLIENT);
+}
 
 interface TokenRow { id: string; user_id: string; email: string; access_token_enc: string; refresh_token_enc: string; expires_at: string | number }
 
@@ -56,7 +68,7 @@ async function getValidAccessToken(token: TokenRow): Promise<string> {
   return data.access_token;
 }
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+async function handler(req: VercelRequest, res: VercelResponse) {
   const action = req.query.action as string | undefined;
   const user = verifyAuth(req);
 
@@ -153,14 +165,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       for (const token of tokens) {
         let accessToken: string;
         try { accessToken = await getValidAccessToken(token); } catch (err: any) { errors.push(`${token.email}: ${err.message}`); continue; }
-        const listRes = await fetch(`https://www.googleapis.com/gmail/v1/users/me/messages?q=${encodeURIComponent(GMAIL_QUERY)}&maxResults=${MAX_MESSAGES}`, { headers: { Authorization: `Bearer ${accessToken}` } });
+        const listRes = await gmailFetch("tool.gmail.list", `https://www.googleapis.com/gmail/v1/users/me/messages?q=${encodeURIComponent(GMAIL_QUERY)}&maxResults=${MAX_MESSAGES}`, accessToken);
         if (!listRes.ok) { errors.push(`${token.email}: Gmail list failed`); continue; }
         const messageIds: string[] = ((await listRes.json()).messages || []).map((m: any) => m.id);
 
         const messages: any[] = [];
         for (let i = 0; i < messageIds.length; i += 5) {
           const batch = await Promise.all(messageIds.slice(i, i + 5).map((id) =>
-            fetch(`https://www.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, { headers: { Authorization: `Bearer ${accessToken}` } }).then((r) => (r.ok ? r.json() : null))));
+            gmailFetch("tool.gmail.get", `https://www.googleapis.com/gmail/v1/users/me/messages/${id}?format=full`, accessToken).then((r) => (r.ok ? r.json() : null))));
           messages.push(...batch.filter(Boolean));
         }
         scanned += messages.length;
@@ -214,6 +226,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
       await pool.query(`update scan_runs set finished_at = now(), scanned = $2, proposed = $3, skipped = $4 where id = $1`, [scanRunId, scanned, proposed, skipped]);
       await writeAudit(pool, { requestId: reqId, actorType: "system", actorId: "gmail-scan", action: "scan.finished", entityType: "scan_run", entityId: scanRunId, details: { scanned, proposed, blocked, skipped, errors: errors.slice(0, 10) } });
+      annotate({ "app.scan.scanned": scanned, "app.scan.proposed": proposed, "app.scan.blocked": blocked, "app.scan.skipped": skipped, "app.scan.errors": errors.length });
       return res.json({ scanned, proposed, blocked, skipped, errors: errors.slice(0, 5) });
     }
 
@@ -237,3 +250,5 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({ error: "Internal server error" });
   }
 }
+
+export default traced("gmail", handler);

@@ -1,0 +1,706 @@
+[
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "2edab7f6e6a01d5e",
+    "parentSpanId": null,
+    "name": "POST /api/gmail?action=scan",
+    "kind": "SERVER",
+    "startTime": "2026-12-01T04:42:58.756Z",
+    "durationMs": 260.67,
+    "status": "UNSET",
+    "attributes": {
+      "http.request.method": "POST",
+      "url.path": "/api/gmail",
+      "app.action": "scan",
+      "app.request_id": "33bf556e-e4b1-46f5-9cb5-50ea44f6e7f5",
+      "http.response.status_code": 200
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "f087a6af67e021f0",
+    "parentSpanId": "2edab7f6e6a01d5e",
+    "name": "model.analyze_email",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:58.757Z",
+    "durationMs": 75.38,
+    "status": "UNSET",
+    "attributes": {
+      "app.prompt_version": "v2",
+      "app.provider.preferred": "openai",
+      "app.prompt.snippet_lines": 4,
+      "app.model.fallback_used": false,
+      "gen_ai.response.model": "demo-stub",
+      "app.analysis.is_subscription": true,
+      "app.analysis.confidence": 0.93
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "737cfbc8b9a3d75a",
+    "parentSpanId": "f087a6af67e021f0",
+    "name": "gen_ai.chat",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:58.758Z",
+    "durationMs": 74.73,
+    "status": "UNSET",
+    "attributes": {
+      "gen_ai.operation.name": "chat",
+      "gen_ai.system": "openai",
+      "gen_ai.request.model": "demo-stub",
+      "app.prompt_version": "v2",
+      "http.response.status_code": 200,
+      "gen_ai.response.model": "demo-stub",
+      "gen_ai.usage.input_tokens": 210,
+      "gen_ai.usage.output_tokens": 38
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "20d7b7d4e8106ce2",
+    "parentSpanId": "2edab7f6e6a01d5e",
+    "name": "proposal.create",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:58.834Z",
+    "durationMs": 76.12,
+    "status": "UNSET",
+    "attributes": {
+      "gen_ai.response.model": "demo-stub",
+      "app.prompt_version": "v2",
+      "app.proposal.outcome": "created",
+      "app.proposal.id": "feb37605-5df7-4b6f-9442-88ae2cb28109",
+      "app.proposal.status": "pending"
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "3db8d7ea093297b9",
+    "parentSpanId": "20d7b7d4e8106ce2",
+    "name": "guardrail.evaluate",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:58.898Z",
+    "durationMs": 0.46,
+    "status": "UNSET",
+    "attributes": {
+      "app.guardrail.rules": [
+        "owner",
+        "duplicate",
+        "amount",
+        "currency",
+        "cycle",
+        "email_date"
+      ],
+      "app.guardrail.ok": true,
+      "app.guardrail.blocked_by": []
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "a7cea326db5e3aeb",
+    "parentSpanId": "20d7b7d4e8106ce2",
+    "name": "db.transaction",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:58.899Z",
+    "durationMs": 11.63,
+    "status": "UNSET",
+    "attributes": {
+      "db.system": "postgresql",
+      "app.tx.outcome": "commit"
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "6a2e6c2d89cb0871",
+    "parentSpanId": "a7cea326db5e3aeb",
+    "name": "audit.write",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:58.904Z",
+    "durationMs": 2.97,
+    "status": "UNSET",
+    "attributes": {
+      "app.audit.action": "proposal.created",
+      "app.audit.entity_type": "proposal"
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "f903da35db609f57",
+    "parentSpanId": "a7cea326db5e3aeb",
+    "name": "audit.write",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:58.907Z",
+    "durationMs": 0.64,
+    "status": "UNSET",
+    "attributes": {
+      "app.audit.action": "guardrail.passed",
+      "app.audit.entity_type": "proposal"
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "d71b6c1158d6ace0",
+    "parentSpanId": "207da404ff910209",
+    "name": "gen_ai.chat",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:58.911Z",
+    "durationMs": 42.25,
+    "status": "UNSET",
+    "attributes": {
+      "gen_ai.operation.name": "chat",
+      "gen_ai.system": "openai",
+      "gen_ai.request.model": "demo-stub",
+      "app.prompt_version": "v2",
+      "http.response.status_code": 200,
+      "gen_ai.response.model": "demo-stub",
+      "gen_ai.usage.input_tokens": 210,
+      "gen_ai.usage.output_tokens": 38
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "207da404ff910209",
+    "parentSpanId": "2edab7f6e6a01d5e",
+    "name": "model.analyze_email",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:58.911Z",
+    "durationMs": 42.46,
+    "status": "UNSET",
+    "attributes": {
+      "app.prompt_version": "v2",
+      "app.provider.preferred": "openai",
+      "app.prompt.snippet_lines": 3,
+      "app.model.fallback_used": false,
+      "gen_ai.response.model": "demo-stub",
+      "app.analysis.is_subscription": true,
+      "app.analysis.confidence": 0.88
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "5bf061a8c4b9c38f",
+    "parentSpanId": "2edab7f6e6a01d5e",
+    "name": "proposal.create",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:58.953Z",
+    "durationMs": 5.21,
+    "status": "UNSET",
+    "attributes": {
+      "gen_ai.response.model": "demo-stub",
+      "app.prompt_version": "v2",
+      "app.proposal.outcome": "created",
+      "app.proposal.id": "50371812-5fed-4926-848d-80aad25ce9d0",
+      "app.proposal.status": "pending"
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "d885508fa604cf74",
+    "parentSpanId": "5bf061a8c4b9c38f",
+    "name": "guardrail.evaluate",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:58.954Z",
+    "durationMs": 0.1,
+    "status": "UNSET",
+    "attributes": {
+      "app.guardrail.rules": [
+        "owner",
+        "duplicate",
+        "amount",
+        "currency",
+        "cycle",
+        "email_date"
+      ],
+      "app.guardrail.ok": true,
+      "app.guardrail.blocked_by": []
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "275072b3a9b66a51",
+    "parentSpanId": "5bf061a8c4b9c38f",
+    "name": "db.transaction",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:58.954Z",
+    "durationMs": 4.01,
+    "status": "UNSET",
+    "attributes": {
+      "db.system": "postgresql",
+      "app.tx.outcome": "commit"
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "18a2392c2676012e",
+    "parentSpanId": "275072b3a9b66a51",
+    "name": "audit.write",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:58.956Z",
+    "durationMs": 0.55,
+    "status": "UNSET",
+    "attributes": {
+      "app.audit.action": "proposal.created",
+      "app.audit.entity_type": "proposal"
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "8080537c5d7077f7",
+    "parentSpanId": "275072b3a9b66a51",
+    "name": "audit.write",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:58.957Z",
+    "durationMs": 0.45,
+    "status": "UNSET",
+    "attributes": {
+      "app.audit.action": "guardrail.passed",
+      "app.audit.entity_type": "proposal"
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "3f7effbf8212c24e",
+    "parentSpanId": "7ade1f4e9a09077b",
+    "name": "gen_ai.chat",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:58.959Z",
+    "durationMs": 53.88,
+    "status": "UNSET",
+    "attributes": {
+      "gen_ai.operation.name": "chat",
+      "gen_ai.system": "openai",
+      "gen_ai.request.model": "demo-stub",
+      "app.prompt_version": "v2",
+      "http.response.status_code": 200,
+      "gen_ai.response.model": "demo-stub",
+      "gen_ai.usage.input_tokens": 210,
+      "gen_ai.usage.output_tokens": 38
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "7ade1f4e9a09077b",
+    "parentSpanId": "2edab7f6e6a01d5e",
+    "name": "model.analyze_email",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:58.959Z",
+    "durationMs": 53.97,
+    "status": "UNSET",
+    "attributes": {
+      "app.prompt_version": "v2",
+      "app.provider.preferred": "openai",
+      "app.prompt.snippet_lines": 2,
+      "app.model.fallback_used": false,
+      "gen_ai.response.model": "demo-stub",
+      "app.analysis.is_subscription": true,
+      "app.analysis.confidence": 0.41
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "ed0e1486cbd52b77",
+    "parentSpanId": "335c5d1c9d07a458",
+    "name": "guardrail.evaluate",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.013Z",
+    "durationMs": 0.06,
+    "status": "UNSET",
+    "attributes": {
+      "app.guardrail.rules": [
+        "owner",
+        "duplicate",
+        "amount",
+        "currency",
+        "cycle",
+        "email_date"
+      ],
+      "app.guardrail.ok": true,
+      "app.guardrail.blocked_by": []
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "a7d9fb02ab3efb8e",
+    "parentSpanId": "335c5d1c9d07a458",
+    "name": "db.transaction",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.013Z",
+    "durationMs": 2.68,
+    "status": "UNSET",
+    "attributes": {
+      "db.system": "postgresql",
+      "app.tx.outcome": "commit"
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "335c5d1c9d07a458",
+    "parentSpanId": "2edab7f6e6a01d5e",
+    "name": "proposal.create",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.013Z",
+    "durationMs": 3.41,
+    "status": "UNSET",
+    "attributes": {
+      "gen_ai.response.model": "demo-stub",
+      "app.prompt_version": "v2",
+      "app.proposal.outcome": "created",
+      "app.proposal.id": "a7f00c4a-ba50-4700-a2ea-55db419f468a",
+      "app.proposal.status": "pending"
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "472b6697970dfaf6",
+    "parentSpanId": "a7d9fb02ab3efb8e",
+    "name": "audit.write",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.014Z",
+    "durationMs": 0.44,
+    "status": "UNSET",
+    "attributes": {
+      "app.audit.action": "proposal.created",
+      "app.audit.entity_type": "proposal"
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cf5cde904e45dbdc85f33e06f51fd47",
+    "spanId": "6dd8ef7b9ea880c8",
+    "parentSpanId": "a7d9fb02ab3efb8e",
+    "name": "audit.write",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.015Z",
+    "durationMs": 0.37,
+    "status": "UNSET",
+    "attributes": {
+      "app.audit.action": "guardrail.passed",
+      "app.audit.entity_type": "proposal"
+    },
+    "events": []
+  },
+  {
+    "traceId": "e615805142ce93360c3333511c157aa5",
+    "spanId": "f17afe043ffc10a0",
+    "parentSpanId": null,
+    "name": "POST /api/proposals?action=decide",
+    "kind": "SERVER",
+    "startTime": "2026-12-01T04:42:59.017Z",
+    "durationMs": 73.19,
+    "status": "UNSET",
+    "attributes": {
+      "http.request.method": "POST",
+      "url.path": "/api/proposals",
+      "app.action": "decide",
+      "enduser.id.hash": "cebf292c038fdcd2",
+      "app.request_id": "2767134c-6a7d-4394-b1a2-4bd58cfee006",
+      "http.response.status_code": 200
+    },
+    "events": []
+  },
+  {
+    "traceId": "e615805142ce93360c3333511c157aa5",
+    "spanId": "b4ead949b9086623",
+    "parentSpanId": "f17afe043ffc10a0",
+    "name": "proposal.decide",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.018Z",
+    "durationMs": 71.4,
+    "status": "UNSET",
+    "attributes": {
+      "app.proposal.id": "feb37605-5df7-4b6f-9442-88ae2cb28109",
+      "app.decision": "approve",
+      "app.proposal.outcome": "approved"
+    },
+    "events": []
+  },
+  {
+    "traceId": "e615805142ce93360c3333511c157aa5",
+    "spanId": "821f911f165a045a",
+    "parentSpanId": "b4ead949b9086623",
+    "name": "db.transaction",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.019Z",
+    "durationMs": 70.98,
+    "status": "UNSET",
+    "attributes": {
+      "db.system": "postgresql",
+      "app.tx.outcome": "commit"
+    },
+    "events": []
+  },
+  {
+    "traceId": "e615805142ce93360c3333511c157aa5",
+    "spanId": "1040c10814c3f825",
+    "parentSpanId": "821f911f165a045a",
+    "name": "guardrail.evaluate",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.080Z",
+    "durationMs": 0.2,
+    "status": "UNSET",
+    "attributes": {
+      "app.guardrail.rules": [
+        "owner",
+        "pending",
+        "idempotency",
+        "duplicate",
+        "amount",
+        "currency",
+        "cycle",
+        "email_date",
+        "next_payment_date"
+      ],
+      "app.guardrail.ok": true,
+      "app.guardrail.blocked_by": []
+    },
+    "events": []
+  },
+  {
+    "traceId": "e615805142ce93360c3333511c157aa5",
+    "spanId": "1ad2fe3c1702a032",
+    "parentSpanId": "821f911f165a045a",
+    "name": "audit.write",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.084Z",
+    "durationMs": 1.45,
+    "status": "UNSET",
+    "attributes": {
+      "app.audit.action": "guardrail.passed",
+      "app.audit.entity_type": "proposal"
+    },
+    "events": []
+  },
+  {
+    "traceId": "e615805142ce93360c3333511c157aa5",
+    "spanId": "2a1e104faccebb23",
+    "parentSpanId": "821f911f165a045a",
+    "name": "audit.write",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.086Z",
+    "durationMs": 0.98,
+    "status": "UNSET",
+    "attributes": {
+      "app.audit.action": "approval.approve",
+      "app.audit.entity_type": "proposal"
+    },
+    "events": []
+  },
+  {
+    "traceId": "e615805142ce93360c3333511c157aa5",
+    "spanId": "2baffabdf63eedb8",
+    "parentSpanId": "821f911f165a045a",
+    "name": "audit.write",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.087Z",
+    "durationMs": 0.7,
+    "status": "UNSET",
+    "attributes": {
+      "app.audit.action": "subscription.created",
+      "app.audit.entity_type": "subscription"
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cd2e2c974e751bfc0d69311faa98c9d",
+    "spanId": "cfb95a2497e4055c",
+    "parentSpanId": null,
+    "name": "POST /api/proposals?action=decide",
+    "kind": "SERVER",
+    "startTime": "2026-12-01T04:42:59.103Z",
+    "durationMs": 6.11,
+    "status": "UNSET",
+    "attributes": {
+      "http.request.method": "POST",
+      "url.path": "/api/proposals",
+      "app.action": "decide",
+      "enduser.id.hash": "cebf292c038fdcd2",
+      "app.request_id": "ed59d21c-36f7-420f-b3c6-beac26b526b1",
+      "http.response.status_code": 409
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cd2e2c974e751bfc0d69311faa98c9d",
+    "spanId": "3af43ca0301b0aa6",
+    "parentSpanId": "33704012598dad20",
+    "name": "db.transaction",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.104Z",
+    "durationMs": 3.46,
+    "status": "UNSET",
+    "attributes": {
+      "db.system": "postgresql",
+      "app.tx.outcome": "commit"
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cd2e2c974e751bfc0d69311faa98c9d",
+    "spanId": "33704012598dad20",
+    "parentSpanId": "cfb95a2497e4055c",
+    "name": "proposal.decide",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.104Z",
+    "durationMs": 5.18,
+    "status": "UNSET",
+    "attributes": {
+      "app.proposal.id": "50371812-5fed-4926-848d-80aad25ce9d0",
+      "app.decision": "edit",
+      "app.proposal.outcome": "blocked",
+      "app.guardrail.blocked_by": [
+        "amount"
+      ],
+      "app.failure.source": "guardrail"
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cd2e2c974e751bfc0d69311faa98c9d",
+    "spanId": "80074315921f4444",
+    "parentSpanId": "3af43ca0301b0aa6",
+    "name": "guardrail.evaluate",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.106Z",
+    "durationMs": 0.17,
+    "status": "UNSET",
+    "attributes": {
+      "app.guardrail.rules": [
+        "owner",
+        "pending",
+        "idempotency",
+        "duplicate",
+        "amount",
+        "currency",
+        "cycle",
+        "email_date",
+        "next_payment_date"
+      ],
+      "app.guardrail.ok": false,
+      "app.guardrail.blocked_by": [
+        "amount"
+      ],
+      "app.failure.source": "guardrail"
+    },
+    "events": []
+  },
+  {
+    "traceId": "3cd2e2c974e751bfc0d69311faa98c9d",
+    "spanId": "98e65d15ed6bd3cf",
+    "parentSpanId": "33704012598dad20",
+    "name": "audit.write",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.107Z",
+    "durationMs": 1.55,
+    "status": "UNSET",
+    "attributes": {
+      "app.audit.action": "guardrail.blocked",
+      "app.audit.entity_type": "proposal",
+      "app.audit.rule": "amount"
+    },
+    "events": []
+  },
+  {
+    "traceId": "8b59881e42c38150e664145f6a9de79c",
+    "spanId": "e589db2061f63ed2",
+    "parentSpanId": null,
+    "name": "POST /api/proposals?action=decide",
+    "kind": "SERVER",
+    "startTime": "2026-12-01T04:42:59.118Z",
+    "durationMs": 5.48,
+    "status": "UNSET",
+    "attributes": {
+      "http.request.method": "POST",
+      "url.path": "/api/proposals",
+      "app.action": "decide",
+      "enduser.id.hash": "cebf292c038fdcd2",
+      "app.request_id": "ba96d300-13ce-4f09-9e4a-6792c7325427",
+      "http.response.status_code": 200
+    },
+    "events": []
+  },
+  {
+    "traceId": "8b59881e42c38150e664145f6a9de79c",
+    "spanId": "89d6f12fa1cfd06b",
+    "parentSpanId": "0385391e1dcaa2e9",
+    "name": "db.transaction",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.119Z",
+    "durationMs": 4.84,
+    "status": "UNSET",
+    "attributes": {
+      "db.system": "postgresql",
+      "app.tx.outcome": "commit"
+    },
+    "events": []
+  },
+  {
+    "traceId": "8b59881e42c38150e664145f6a9de79c",
+    "spanId": "0385391e1dcaa2e9",
+    "parentSpanId": "e589db2061f63ed2",
+    "name": "proposal.decide",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.119Z",
+    "durationMs": 4.95,
+    "status": "UNSET",
+    "attributes": {
+      "app.proposal.id": "a7f00c4a-ba50-4700-a2ea-55db419f468a",
+      "app.decision": "reject",
+      "app.proposal.outcome": "rejected",
+      "app.failure.source": "human"
+    },
+    "events": []
+  },
+  {
+    "traceId": "8b59881e42c38150e664145f6a9de79c",
+    "spanId": "add17b0b694114ca",
+    "parentSpanId": "89d6f12fa1cfd06b",
+    "name": "guardrail.evaluate",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.120Z",
+    "durationMs": 0.05,
+    "status": "UNSET",
+    "attributes": {
+      "app.guardrail.rules": [
+        "owner",
+        "pending"
+      ],
+      "app.guardrail.ok": true,
+      "app.guardrail.blocked_by": []
+    },
+    "events": []
+  },
+  {
+    "traceId": "8b59881e42c38150e664145f6a9de79c",
+    "spanId": "dc083c3152b4e7cf",
+    "parentSpanId": "89d6f12fa1cfd06b",
+    "name": "audit.write",
+    "kind": "INTERNAL",
+    "startTime": "2026-12-01T04:42:59.121Z",
+    "durationMs": 0.81,
+    "status": "UNSET",
+    "attributes": {
+      "app.audit.action": "approval.reject",
+      "app.audit.entity_type": "proposal"
+    },
+    "events": []
+  }
+]

@@ -1,6 +1,7 @@
 // Deterministic policy checks that run before any write. Pure functions: no I/O, no model.
 // The caller loads the facts (existing subscriptions, prior decisions) and passes them in.
 import { BILLING_CYCLES, type BillingCycle } from "./analysis.js";
+import { withSyncSpan } from "./telemetry.js";
 
 export const MAX_AMOUNT = 10_000;
 export const MAX_EMAIL_AGE_DAYS = 400;
@@ -82,10 +83,14 @@ function utcToday(today: Date): Date {
 
 /** Runs every rule for a decision (approve, edit, direct create or update). */
 export function evaluate(ctx: GuardrailContext, rules: readonly RuleId[] = ALL_RULES): Verdict {
-  const today = utcToday(ctx.today ?? new Date());
-  const results: RuleResult[] = rules.map((rule) => RULES[rule](ctx, today));
-  const blockedBy = results.filter((r) => !r.ok).map((r) => r.rule);
-  return { ok: blockedBy.length === 0, blockedBy, results, checkedAt: new Date().toISOString() };
+  return withSyncSpan("guardrail.evaluate", { "app.guardrail.rules": [...rules] }, (span) => {
+    const today = utcToday(ctx.today ?? new Date());
+    const results: RuleResult[] = rules.map((rule) => RULES[rule](ctx, today));
+    const blockedBy = results.filter((r) => !r.ok).map((r) => r.rule);
+    span.setAttributes({ "app.guardrail.ok": blockedBy.length === 0, "app.guardrail.blocked_by": [...blockedBy] });
+    if (blockedBy.length) span.setAttribute("app.failure.source", "guardrail");
+    return { ok: blockedBy.length === 0, blockedBy, results, checkedAt: new Date().toISOString() };
+  });
 }
 
 /** Rules that make sense when a proposal is first created from a model output (no decision yet). */

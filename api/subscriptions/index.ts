@@ -1,12 +1,13 @@
 import type { VercelRequest, VercelResponse } from "@vercel/node";
 import { verifyAuth, requestId } from "../_lib/auth.js";
 import { getPool, HttpError } from "../_lib/db.js";
+import { traced } from "../_lib/telemetry.js";
 import {
   assertUuid, createSubscription, createSubscriptionSchema, deleteAllSubscriptions, deleteSubscription,
   getSubscription, listSubscriptions, updateSubscription, updateSubscriptionSchema,
 } from "../_lib/subscriptions.js";
 
-export default async function handler(req: VercelRequest, res: VercelResponse) {
+async function handler(req: VercelRequest, res: VercelResponse) {
   const user = verifyAuth(req);
   if (!user) return res.status(401).json({ message: "Unauthorized" });
   const ctx = { userId: user.googleId, requestId: requestId(req, res) };
@@ -66,3 +67,5 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(500).json({ error: "Internal server error" });
   }
 }
+
+export default traced("subscriptions", handler);

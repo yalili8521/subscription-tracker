@@ -7,6 +7,7 @@ import { writeAudit } from "./audit.js";
 import { type AnalysisResult, BILLING_CYCLES, type BillingCycle } from "./analysis.js";
 import { evaluate, nextPaymentFrom, CREATION_RULES, HARD_RULES, type Verdict } from "./guardrails.js";
 import { activeSubscriptionsFor, rowToSubscription, type Subscription } from "./subscriptions.js";
+import { withSpan } from "./telemetry.js";
 
 export interface ProposedSubscription {
   name: string;
@@ -91,6 +92,16 @@ export type CreateProposalResult = { status: "created"; proposal: Proposal } | {
 
 /** Turns one model result into a pending (or blocked) proposal. Never touches subscriptions. */
 export async function createProposal(pool: pg.Pool, input: CreateProposalInput): Promise<CreateProposalResult> {
+  return withSpan("proposal.create", { "gen_ai.response.model": input.result.model, "app.prompt_version": input.result.promptVersion }, async (span) => {
+    const r = await createProposalInner(pool, input);
+    span.setAttribute("app.proposal.outcome", r.status);
+    if (r.status === "created") span.setAttributes({ "app.proposal.id": r.proposal.id, "app.proposal.status": r.proposal.status });
+    else span.setAttribute("app.proposal.skip_reason", r.reason);
+    return r;
+  });
+}
+
+async function createProposalInner(pool: pg.Pool, input: CreateProposalInput): Promise<CreateProposalResult> {
   const { userId, requestId, email, result } = input;
   if (!result.analysis.isSubscription) return { status: "skipped", reason: "not_subscription" };
 
@@ -187,6 +198,16 @@ export type DecideResult =
  * on the final payload, then write approval + subscription + audit rows together or not at all.
  */
 export async function decideProposal(pool: pg.Pool, ctx: { userId: string; requestId: string; today?: Date }, proposalId: string, input: DecisionInput): Promise<DecideResult> {
+  return withSpan("proposal.decide", { "app.proposal.id": proposalId, "app.decision": input.decision }, async (span) => {
+    const r = await decideProposalInner(pool, ctx, proposalId, input);
+    span.setAttribute("app.proposal.outcome", r.status);
+    if (r.status === "blocked") span.setAttributes({ "app.guardrail.blocked_by": [...r.verdict.blockedBy], "app.failure.source": "guardrail" });
+    if (r.status === "rejected") span.setAttribute("app.failure.source", "human");
+    return r;
+  });
+}
+
+async function decideProposalInner(pool: pg.Pool, ctx: { userId: string; requestId: string; today?: Date }, proposalId: string, input: DecisionInput): Promise<DecideResult> {
   const { userId, requestId } = ctx;
   if (input.decision === "edit" && (!input.edits || Object.keys(input.edits).length === 0)) throw new HttpError(400, "An edit decision needs at least one changed field");
 
