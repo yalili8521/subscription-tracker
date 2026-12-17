@@ -8,6 +8,9 @@ import proposalsHandler from "../api/proposals/index";
 import subscriptionsHandler from "../api/subscriptions/index";
 
 let db: TestDb;
+// Manual subscription writes are checked against the real clock (createSubscription passes no `today`),
+// so their next payment dates have to stay in the near future whenever the suite runs.
+const daysFromNow = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 beforeAll(async () => {
   db = await createTestDb();
   process.env.DATABASE_URL = db.url;
@@ -99,7 +102,7 @@ describe("api/proposals", () => {
 
 describe("api/subscriptions", () => {
   it("creates manually with 201 and blocks a duplicate with 409", async () => {
-    const body = { name: "Manual Sub", amount: 4.5, currency: "USD", billingCycle: "monthly", category: "software", nextPaymentDate: "2026-12-05" };
+    const body = { name: "Manual Sub", amount: 4.5, currency: "USD", billingCycle: "monthly", category: "software", nextPaymentDate: daysFromNow(10) };
     const first = await call(subscriptionsHandler, { method: "POST", body, userId: "user-7" });
     expect(first.status).toBe(201);
     expect(first.body.source).toBe("manual");
@@ -109,7 +112,7 @@ describe("api/subscriptions", () => {
   });
 
   it("does not expose another user's subscription", async () => {
-    const created = await call(subscriptionsHandler, { method: "POST", body: { name: "Private", amount: 1, currency: "USD", billingCycle: "yearly", category: "x", nextPaymentDate: "2027-01-01" }, userId: "user-8" });
+    const created = await call(subscriptionsHandler, { method: "POST", body: { name: "Private", amount: 1, currency: "USD", billingCycle: "yearly", category: "x", nextPaymentDate: daysFromNow(30) }, userId: "user-8" });
     expect(created.status).toBe(201);
     const peek = await call(subscriptionsHandler, { method: "GET", query: { id: created.body.id }, userId: "user-1" });
     expect(peek.status).toBe(404);

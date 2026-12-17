@@ -11,6 +11,9 @@ beforeAll(async () => { db = await createTestDb(); });
 afterAll(async () => { await db.close(); });
 
 const today = new Date("2026-11-28T12:00:00Z");
+// Manual subscription writes are checked against the real clock (createSubscription passes no `today`),
+// so their next payment dates have to stay in the near future whenever the suite runs.
+const daysFromNow = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
 let counter = 0;
 
 function email(overrides: Partial<SourceEmail> = {}): SourceEmail {
@@ -149,7 +152,7 @@ describe("decideProposal", () => {
   });
 
   it("a duplicate of an existing active subscription is refused", async () => {
-    await createSubscription(db.pool, ctx("user-3"), { name: "Spotify", amount: 9.99, currency: "USD", billingCycle: "monthly", category: "music", nextPaymentDate: "2026-12-10", color: "#000", icon: "music", status: "active", notes: null });
+    await createSubscription(db.pool, ctx("user-3"), { name: "Spotify", amount: 9.99, currency: "USD", billingCycle: "monthly", category: "music", nextPaymentDate: daysFromNow(10), color: "#000", icon: "music", status: "active", notes: null });
     const p = await pending("user-3", { serviceName: "SPOTIFY" });
     expect(p.status).toBe("blocked");
     expect(p.guardrailVerdict?.blockedBy).toEqual(["duplicate"]);
@@ -193,7 +196,7 @@ describe("decideProposal", () => {
 describe("manual subscription writes go through the same guardrails", () => {
   it("creates with audit rows, blocks a duplicate and logs the rule", async () => {
     const c = ctx("user-5");
-    const input = { name: "iCloud+", amount: 2.99, currency: "USD", billingCycle: "monthly" as const, category: "cloud", nextPaymentDate: "2026-12-15", color: "#000", icon: "cloud", status: "active" as const, notes: null };
+    const input = { name: "iCloud+", amount: 2.99, currency: "USD", billingCycle: "monthly" as const, category: "cloud", nextPaymentDate: daysFromNow(10), color: "#000", icon: "cloud", status: "active" as const, notes: null };
     const first = await createSubscription(db.pool, c, input);
     expect(first.ok).toBe(true);
     const second = await createSubscription(db.pool, ctx("user-5"), input);
