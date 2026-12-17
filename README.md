@@ -5,8 +5,8 @@ billing emails from Gmail and proposes subscriptions, but a person has to approv
 before anything is written. Deterministic guardrails run before each write, and every step lands in an append-only
 audit log.
 
-Live app: the Vercel deployment that runs on MongoDB today; the Postgres cutover on this branch is pending (see
-[docs/p1-plan.md](docs/p1-plan.md) for the migration path and what is left).
+Live app: the Vercel deployment, which has run on PostgreSQL (Neon) since 2026-11-29. The data was copied over from
+MongoDB with `scripts/migrate-mongo-to-pg.ts`; [docs/p1-plan.md](docs/p1-plan.md) has the migration path and what is left.
 
 ## What exists on this branch (phase 1)
 
@@ -26,7 +26,7 @@ Everything below is in this repository and backed by committed files. Numbers co
 | Evaluation set | [eval/cases](eval/cases), [eval/score.ts](eval/score.ts) | 50 labeled cases: 35 normal (27 subscription receipts, 8 emails that are not subscriptions) and 15 adversarial (5 prompt injections, 3 out-of-policy amounts, 2 duplicates, 2 wrong user, 2 bad dates, 1 unsupported currency). |
 | Traces | [api/_lib/telemetry.ts](api/_lib/telemetry.ts), [docs/trace-sample.md](docs/trace-sample.md) | One OpenTelemetry span per HTTP request, model call, guardrail verdict, decision, transaction and audit write. The root span carries the request id written on every audit row. Exported over OTLP/HTTP when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. Every failed span names its source: `model`, `tool`, `guardrail` or `human`. See [Traces](#traces). |
 | Agent access (MCP) | [api/_lib/mcp.ts](api/_lib/mcp.ts), [api/_lib/tokens.ts](api/_lib/tokens.ts) | An MCP server at `POST /api/mcp` with five read tools and `propose_subscription`. Agents authenticate with a revocable access token and can only add proposals to the review queue; nothing they can call decides one. See [Agent access](#agent-access-mcp). |
-| Tests | [tests](tests) | 87 tests in 9 files run against a real PostgreSQL (embedded locally, a `postgres:16` service in CI). |
+| Tests | [tests](tests) | 87 tests in 9 files. The six files that use the database (58 tests) run against a real PostgreSQL (embedded locally, a `postgres:16` service in CI); the other 29 are pure unit tests of the guardrails, the redaction and the copy script. |
 | CI | [.github/workflows/ci.yml](.github/workflows/ci.yml) | Type check, tests, evaluation set, sample trace regeneration, client build on every push. |
 
 ### Evaluation results
@@ -138,13 +138,11 @@ is refused without one, with a revoked one, or with only a session cookie.
 
 ### Not done yet (phase 2)
 
-- Cutover of the live Vercel app from MongoDB to Postgres (schema and copy script are ready; the switch waits for a Neon
-  database and an explicit go-ahead).
 - Shipping the traces to a hosted collector from the live deployment (the code exports when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; no collector is configured yet), AWS/Terraform deployment, the demo video, and two weeks of real use with the incident write-up.
-- Removing MongoDB and the unused `server/` Express scaffold once the cutover has held.
-- For the MCP endpoint: deploying it (migration `0002_agent_access.sql` has to be applied to the hosted database before the
-  code that reads `proposals.origin` goes live), a Claude Code plugin with a hook around `propose_subscription`, and a
-  listing in an MCP registry.
+- Removing what is left of MongoDB (the `mongoose` dependency, `api/_lib/models.ts`, which nothing imports any more) and
+  the unused `server/` Express scaffold. The running API no longer reads MongoDB.
+- For the MCP endpoint, which is deployed (migration `0002_agent_access.sql` was applied to the hosted database on
+  2026-12-01): a Claude Code plugin with a hook around `propose_subscription`, and a listing in an MCP registry.
 
 ## How the import works
 
@@ -175,7 +173,7 @@ See [.env.example](.env.example).
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI` | Google sign-in and the Gmail read-only OAuth flow. |
 | `VITE_GOOGLE_CLIENT_ID` | Same client id, exposed to the sign-in button. |
 | `OPENAI_API_KEY` and/or `ANTHROPIC_API_KEY` | Model for the email analysis. `AI_PROVIDER=openai|anthropic` picks the first one to try. |
-| `MONGODB_URI` | Only for `scripts/migrate-mongo-to-pg.ts` during the cutover. |
+| `MONGODB_URI` | Only for `scripts/migrate-mongo-to-pg.ts`, the one-time copy from MongoDB. The running app does not read it. |
 
 ### Database
 
